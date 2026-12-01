@@ -27,6 +27,7 @@ import {
   filterCompanyProjects,
   groupUnifiedProjectsByClient,
 } from '../../shared/unified-company-projects';
+import { readProjectCatalogCache, writeProjectCatalogCache } from '../utils/project-catalog-cache';
 import {
   rememberRecentProject,
   resolveRecentProjects,
@@ -64,7 +65,9 @@ export function DivisionSwitcher({
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickingProject, setPickingProject] = useState(false);
   const [pickingClient, setPickingClient] = useState(false);
-  const [projects, setProjects] = useState<UnifiedCompanyProject[]>([]);
+  const [projects, setProjects] = useState<UnifiedCompanyProject[]>(
+    () => readProjectCatalogCache()?.projects ?? []
+  );
   const [loadingProjects, setLoadingProjects] = useState(false);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [staleProjectWarning, setStaleProjectWarning] = useState<string | null>(null);
@@ -101,22 +104,32 @@ export function DivisionSwitcher({
 
   const loadProjects = useCallback(
     async (forceRefresh = false): Promise<UnifiedCompanyProject[]> => {
-      setLoadingProjects(true);
+      const cached = forceRefresh ? null : readProjectCatalogCache();
+      if (cached?.fresh) {
+        setProjects(cached.projects);
+        setProjectsError(null);
+        setLoadingProjects(false);
+        return cached.projects;
+      }
+      if (cached?.projects.length) {
+        setProjects(cached.projects);
+      }
+      setLoadingProjects(!cached?.projects.length);
       setProjectsError(null);
       try {
         const api = window.electronAPI?.projects;
         if (!api?.listUnified) {
           const hubApi = window.electronAPI?.hub;
           if (!hubApi?.listAllocatedProjects) {
-            setProjects([]);
+            if (!cached?.projects.length) setProjects([]);
             setProjectsError('Projects unavailable');
-            return [];
+            return cached?.projects ?? [];
           }
           const result = await hubApi.listAllocatedProjects(forceRefresh);
           if (!result.success) {
-            setProjects([]);
+            if (!cached?.projects.length) setProjects([]);
             setProjectsError(result.error || 'Failed to load projects');
-            return [];
+            return cached?.projects ?? [];
           }
           const mapped = (result.projects || []).map((p) => ({
             canonicalKey: `hub:${p.id}`,
@@ -127,6 +140,7 @@ export function DivisionSwitcher({
             ...(p.clientName ? { clientName: p.clientName } : {}),
           }));
           setProjects(mapped);
+          writeProjectCatalogCache(mapped);
           if (!mapped.length) {
             setProjectsError('No projects');
           }
@@ -134,7 +148,12 @@ export function DivisionSwitcher({
         }
         const result = await api.listUnified(forceRefresh);
         const loaded = result.projects || [];
+        if (!loaded.length && cached?.projects.length && !result.success) {
+          setProjectsError(result.error || 'Failed to load projects');
+          return cached.projects;
+        }
         setProjects(loaded);
+        if (loaded.length > 0) writeProjectCatalogCache(loaded);
         const partial: string[] = [];
         if (result.hubError) partial.push(`Hub: ${result.hubError}`);
         if (result.launchpadError) partial.push(`LaunchPad: ${result.launchpadError}`);
@@ -145,9 +164,9 @@ export function DivisionSwitcher({
         }
         return loaded;
       } catch (error) {
-        setProjects([]);
+        if (!cached?.projects.length) setProjects([]);
         setProjectsError(error instanceof Error ? error.message : 'Failed to load projects');
-        return [];
+        return cached?.projects ?? [];
       } finally {
         setLoadingProjects(false);
       }
@@ -569,7 +588,7 @@ export function DivisionSwitcher({
                 </button>
                 <span>Company projects</span>
               </div>
-              {!loadingProjects && projects.length > 0 && (
+              {projects.length > 0 && (
                 <div className="px-2 pb-2">
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
@@ -595,7 +614,7 @@ export function DivisionSwitcher({
                 </div>
               )}
               <div className="min-h-0 flex-1 overflow-y-auto">
-                {loadingProjects && (
+                {loadingProjects && projects.length === 0 && (
                   <div className="flex items-center gap-2 px-3 py-3 text-xs text-text-muted">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Loading…
@@ -604,10 +623,10 @@ export function DivisionSwitcher({
                 {!loadingProjects && projectsError && projects.length === 0 && (
                   <p className="px-3 py-3 text-xs text-text-muted">{projectsError}</p>
                 )}
-                {!loadingProjects && projectsError && projects.length > 0 && (
+                {projectsError && projects.length > 0 && (
                   <p className="px-3 py-1 text-xs text-text-muted">{projectsError}</p>
                 )}
-                {!loadingProjects && visibleRecentProjects.length > 0 && (
+                {visibleRecentProjects.length > 0 && (
                   <>
                     <div className="px-3 pt-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-text-muted">
                       Recent
@@ -628,25 +647,22 @@ export function DivisionSwitcher({
                     )}
                   </>
                 )}
-                {!loadingProjects &&
-                  visibleOtherProjects.length > 0 &&
-                  visibleRecentProjects.length > 0 && (
-                    <div className="px-3 pt-0.5 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-text-muted">
-                      All projects
-                    </div>
-                  )}
-                {!loadingProjects &&
-                  visibleOtherProjects.map((project) => (
-                    <ProjectMenuRow
-                      key={project.canonicalKey}
-                      project={project}
-                      active={
-                        activeDivision?.kind === 'project' &&
-                        activeDivision.canonicalKey === project.canonicalKey
-                      }
-                      onSelect={selectProject}
-                    />
-                  ))}
+                {visibleOtherProjects.length > 0 && visibleRecentProjects.length > 0 && (
+                  <div className="px-3 pt-0.5 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-text-muted">
+                    All projects
+                  </div>
+                )}
+                {visibleOtherProjects.map((project) => (
+                  <ProjectMenuRow
+                    key={project.canonicalKey}
+                    project={project}
+                    active={
+                      activeDivision?.kind === 'project' &&
+                      activeDivision.canonicalKey === project.canonicalKey
+                    }
+                    onSelect={selectProject}
+                  />
+                ))}
                 {!loadingProjects && projects.length > 0 && !hasProjectMatches && (
                   <p className="px-3 py-3 text-xs text-text-muted">No matching projects</p>
                 )}

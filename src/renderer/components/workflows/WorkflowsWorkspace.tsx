@@ -58,6 +58,10 @@ import { WorkflowGraphCanvas } from './canvas/WorkflowGraphCanvas';
 import { WorkflowRunInspector } from './WorkflowRunInspector';
 import { WorkflowRunsList } from './WorkflowRunsList';
 import { useWorkflowRunsLiveRefresh } from './useWorkflowRunsLiveRefresh';
+import {
+  readProjectCatalogCache,
+  writeProjectCatalogCache,
+} from '../../utils/project-catalog-cache';
 import { rememberRecentProject } from '../../utils/recent-projects';
 
 const ACCENT_TINT = 'bg-accent/12 text-accent';
@@ -168,7 +172,9 @@ export function WorkflowsWorkspace() {
   const [runsLoading, setRunsLoading] = useState(false);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
-  const [projects, setProjects] = useState<UnifiedCompanyProject[]>([]);
+  const [projects, setProjects] = useState<UnifiedCompanyProject[]>(
+    () => readProjectCatalogCache()?.projects ?? []
+  );
   const [folders, setFolders] = useState<PersonalFolder[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
 
@@ -191,13 +197,26 @@ export function WorkflowsWorkspace() {
   }, [selectedId]);
 
   const loadWorkspaceOptions = useCallback(async () => {
-    setProjectsLoading(true);
+    const cached = readProjectCatalogCache();
+    if (cached?.fresh) {
+      setProjects(cached.projects);
+      setProjectsLoading(false);
+    } else {
+      if (cached?.projects.length) setProjects(cached.projects);
+      setProjectsLoading(!cached?.projects.length);
+    }
     try {
       const api = window.electronAPI?.projects;
-      if (api?.listUnified) {
+      if (!cached?.fresh && api?.listUnified) {
         const result = await api.listUnified();
-        setProjects(result.projects || []);
-      } else {
+        const loaded = result.projects || [];
+        if (loaded.length > 0) {
+          setProjects(loaded);
+          writeProjectCatalogCache(loaded);
+        } else if (!cached?.projects.length) {
+          setProjects([]);
+        }
+      } else if (!cached?.projects.length) {
         setProjects([]);
       }
       const foldersApi = window.electronAPI?.folders;
@@ -208,7 +227,7 @@ export function WorkflowsWorkspace() {
         setFolders([]);
       }
     } catch {
-      setProjects([]);
+      if (!readProjectCatalogCache()?.projects.length) setProjects([]);
       setFolders([]);
     } finally {
       setProjectsLoading(false);
@@ -440,390 +459,380 @@ export function WorkflowsWorkspace() {
 
   return (
     <div className="space-y-6">
-        {/* Composer */}
-        <div className="relative overflow-hidden rounded-2xl border border-border-muted bg-gradient-to-br from-accent/[0.07] via-background to-background-secondary/80 p-4 sm:p-5">
-          <div
-            className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-accent/10 blur-2xl"
-            aria-hidden
-          />
-          <div className="relative space-y-3">
-            <div className="flex items-center gap-2 text-text-primary">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-accent/15 text-accent">
-                <Sparkles className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="text-sm font-semibold tracking-tight">Propose an automation</p>
-                <p className="text-[11px] leading-4 text-text-muted">
-                  Drafts inherit your current workspace. Example: every weekday at 9am, brief me
-                  on Hub leave and calendar.
+      {/* Composer */}
+      <div className="relative overflow-hidden rounded-2xl border border-border-muted bg-gradient-to-br from-accent/[0.07] via-background to-background-secondary/80 p-4 sm:p-5">
+        <div
+          className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-accent/10 blur-2xl"
+          aria-hidden
+        />
+        <div className="relative space-y-3">
+          <div className="flex items-center gap-2 text-text-primary">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-accent/15 text-accent">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold tracking-tight">Propose an automation</p>
+              <p className="text-[11px] leading-4 text-text-muted">
+                Drafts inherit your current workspace. Example: every weekday at 9am, brief me on
+                Hub leave and calendar.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+            <textarea
+              value={proposeText}
+              onChange={(e) => setProposeText(e.target.value)}
+              rows={2}
+              placeholder="Describe what to automate…"
+              className="min-h-[3.25rem] flex-1 resize-y rounded-xl border border-border bg-background/90 px-3.5 py-2.5 text-sm leading-5 text-text-primary shadow-soft placeholder:text-text-muted focus:border-accent/50 focus:outline-none focus:ring-2 focus:ring-accent/20"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  void propose();
+                }
+              }}
+            />
+            <button
+              type="button"
+              disabled={busy || !proposeText.trim()}
+              onClick={() => void propose()}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-soft transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[7.5rem]"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              Propose
+            </button>
+          </div>
+          <p className="text-[11px] text-text-muted">⌘/Ctrl + Enter to propose</p>
+        </div>
+      </div>
+
+      {/* Workspace */}
+      <div className="grid min-h-[28rem] gap-3 lg:grid-cols-[minmax(200px,240px)_1fr]">
+        {/* Library */}
+        <aside className="flex max-h-[32rem] flex-col overflow-hidden rounded-2xl border border-border-muted bg-background-secondary/50">
+          <div className="flex items-center justify-between border-b border-border-muted px-3 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+              Library
+            </p>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="rounded-lg p-1.5 text-text-muted transition hover:bg-surface-hover hover:text-text-primary"
+              title="Refresh"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="flex-1 space-y-1 overflow-y-auto p-2">
+            {workflows.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 px-3 py-10 text-center">
+                <Workflow className="h-7 w-7 text-text-muted/70" />
+                <p className="text-xs leading-5 text-text-muted">
+                  No workflows yet. Propose one above to get a draft graph.
                 </p>
               </div>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-              <textarea
-                value={proposeText}
-                onChange={(e) => setProposeText(e.target.value)}
-                rows={2}
-                placeholder="Describe what to automate…"
-                className="min-h-[3.25rem] flex-1 resize-y rounded-xl border border-border bg-background/90 px-3.5 py-2.5 text-sm leading-5 text-text-primary shadow-soft placeholder:text-text-muted focus:border-accent/50 focus:outline-none focus:ring-2 focus:ring-accent/20"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault();
-                    void propose();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                disabled={busy || !proposeText.trim()}
-                onClick={() => void propose()}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-soft transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[7.5rem]"
-              >
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                Propose
-              </button>
-            </div>
-            <p className="text-[11px] text-text-muted">⌘/Ctrl + Enter to propose</p>
-          </div>
-        </div>
-
-        {/* Workspace */}
-        <div className="grid min-h-[28rem] gap-3 lg:grid-cols-[minmax(200px,240px)_1fr]">
-          {/* Library */}
-          <aside className="flex max-h-[32rem] flex-col overflow-hidden rounded-2xl border border-border-muted bg-background-secondary/50">
-            <div className="flex items-center justify-between border-b border-border-muted px-3 py-2.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-                Library
-              </p>
-              <button
-                type="button"
-                onClick={() => void refresh()}
-                className="rounded-lg p-1.5 text-text-muted transition hover:bg-surface-hover hover:text-text-primary"
-                title="Refresh"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div className="flex-1 space-y-1 overflow-y-auto p-2">
-              {workflows.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 px-3 py-10 text-center">
-                  <Workflow className="h-7 w-7 text-text-muted/70" />
-                  <p className="text-xs leading-5 text-text-muted">
-                    No workflows yet. Propose one above to get a draft graph.
-                  </p>
-                </div>
-              ) : (
-                workflows.map((w) => {
-                  const isSelected = selectedId === w.id;
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      onClick={() => selectWorkflow(w.id)}
-                      className={`group w-full rounded-xl px-3 py-2.5 text-left transition ${
-                        isSelected
-                          ? 'bg-accent/10 ring-1 ring-accent/30'
-                          : 'hover:bg-surface-hover'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p
-                          className={`truncate text-sm font-medium ${
-                            isSelected ? 'text-text-primary' : 'text-text-secondary'
-                          }`}
-                        >
-                          {w.name}
-                        </p>
-                        <span
-                          className={`mt-0.5 text-[10px] font-medium ${
-                            isSelected ? 'text-accent opacity-100' : 'text-text-muted opacity-0 group-hover:opacity-100'
-                          }`}
-                        >
-                          Open
-                        </span>
-                      </div>
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <span
-                          className={`inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-medium ${STATUS_STYLES[w.status]}`}
-                        >
-                          {statusLabel(w.status)}
-                        </span>
-                        <span className="truncate text-[10px] text-text-muted">
-                          {workflowWorkspaceLabel(w)} · {w.graph.nodes.length} steps
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </aside>
-
-          {/* Detail */}
-          <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-muted bg-background">
-            {!selected ? (
-              <EmptyDetail />
             ) : (
-              <>
-                <header className="border-b border-border-muted px-4 py-3.5 sm:px-5">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          onBlur={() => void saveName()}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              void saveName();
-                            }
-                          }}
-                          disabled={busy}
-                          className="min-w-0 max-w-full flex-1 truncate rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-base font-semibold tracking-tight text-text-primary hover:border-border-muted focus:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
-                          aria-label="Workflow title"
-                        />
-                        <span
-                          className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLES[selected.status]}`}
-                        >
-                          {statusLabel(selected.status)}
-                        </span>
-                      </div>
-                      {selected.description ? (
-                        <p className="line-clamp-2 text-xs leading-5 text-text-muted">
-                          {selected.description}
-                        </p>
-                      ) : null}
-                      <WorkflowWorkspaceBinder
-                        workflow={selected}
-                        projects={projects}
-                        folders={folders}
-                        loading={projectsLoading}
-                        disabled={busy}
-                        onChange={(binding) => {
-                          if (binding.division === 'project' && binding.hubProjectId) {
-                            const project = projects.find(
-                              (p) =>
-                                p.hubProjectId === binding.hubProjectId ||
-                                (binding.launchpadProjectId != null &&
-                                  p.launchpadProjectId === binding.launchpadProjectId)
-                            );
-                            if (project) rememberRecentProject(project);
-                          }
-                          void updateBinding(binding);
-                        }}
-                        onRefreshOptions={() => void loadWorkspaceOptions()}
-                      />
-                      <p className="text-[11px] text-text-muted">
-                        Agent step chats open in this workspace. Updated{' '}
-                        {new Date(selected.updatedAt).toLocaleString()}
+              workflows.map((w) => {
+                const isSelected = selectedId === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => selectWorkflow(w.id)}
+                    className={`group w-full rounded-xl px-3 py-2.5 text-left transition ${
+                      isSelected ? 'bg-accent/10 ring-1 ring-accent/30' : 'hover:bg-surface-hover'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p
+                        className={`truncate text-sm font-medium ${
+                          isSelected ? 'text-text-primary' : 'text-text-secondary'
+                        }`}
+                      >
+                        {w.name}
                       </p>
+                      <span
+                        className={`mt-0.5 text-[10px] font-medium ${
+                          isSelected
+                            ? 'text-accent opacity-100'
+                            : 'text-text-muted opacity-0 group-hover:opacity-100'
+                        }`}
+                      >
+                        Open
+                      </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {graphDirty ? (
-                        <>
-                          <ActionButton
-                            onClick={() => void saveGraph(undefined, 'Graph saved.')}
-                            disabled={busy}
-                            variant="primary"
-                            icon={Save}
-                            label="Save graph"
-                          />
-                          <ActionButton
-                            onClick={discardGraph}
-                            disabled={busy}
-                            variant="ghost"
-                            icon={RotateCcw}
-                            label="Discard"
-                          />
-                        </>
-                      ) : null}
-                      {selected.status !== 'enabled' ? (
-                        <ActionButton
-                          onClick={() => void setStatusFlag('enabled')}
-                          disabled={busy || graphDirty}
-                          variant="primary"
-                          icon={Check}
-                          label="Enable"
-                          title={
-                            graphDirty
-                              ? 'Save the graph before enabling'
-                              : busy
-                                ? 'Busy…'
-                                : undefined
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <span
+                        className={`inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-medium ${STATUS_STYLES[w.status]}`}
+                      >
+                        {statusLabel(w.status)}
+                      </span>
+                      <span className="truncate text-[10px] text-text-muted">
+                        {workflowWorkspaceLabel(w)} · {w.graph.nodes.length} steps
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* Detail */}
+        <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-muted bg-background">
+          {!selected ? (
+            <EmptyDetail />
+          ) : (
+            <>
+              <header className="border-b border-border-muted px-4 py-3.5 sm:px-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        onBlur={() => void saveName()}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void saveName();
                           }
-                        />
-                      ) : (
+                        }}
+                        disabled={busy}
+                        className="min-w-0 max-w-full flex-1 truncate rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-base font-semibold tracking-tight text-text-primary hover:border-border-muted focus:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
+                        aria-label="Workflow title"
+                      />
+                      <span
+                        className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLES[selected.status]}`}
+                      >
+                        {statusLabel(selected.status)}
+                      </span>
+                    </div>
+                    {selected.description ? (
+                      <p className="line-clamp-2 text-xs leading-5 text-text-muted">
+                        {selected.description}
+                      </p>
+                    ) : null}
+                    <WorkflowWorkspaceBinder
+                      workflow={selected}
+                      projects={projects}
+                      folders={folders}
+                      loading={projectsLoading}
+                      disabled={busy}
+                      onChange={(binding) => {
+                        if (binding.division === 'project' && binding.hubProjectId) {
+                          const project = projects.find(
+                            (p) =>
+                              p.hubProjectId === binding.hubProjectId ||
+                              (binding.launchpadProjectId != null &&
+                                p.launchpadProjectId === binding.launchpadProjectId)
+                          );
+                          if (project) rememberRecentProject(project);
+                        }
+                        void updateBinding(binding);
+                      }}
+                      onRefreshOptions={() => void loadWorkspaceOptions()}
+                    />
+                    <p className="text-[11px] text-text-muted">
+                      Agent step chats open in this workspace. Updated{' '}
+                      {new Date(selected.updatedAt).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {graphDirty ? (
+                      <>
                         <ActionButton
-                          onClick={() => void setStatusFlag('disabled')}
+                          onClick={() => void saveGraph(undefined, 'Graph saved.')}
+                          disabled={busy}
+                          variant="primary"
+                          icon={Save}
+                          label="Save graph"
+                        />
+                        <ActionButton
+                          onClick={discardGraph}
                           disabled={busy}
                           variant="ghost"
-                          icon={Pause}
-                          label="Disable"
+                          icon={RotateCcw}
+                          label="Discard"
                         />
-                      )}
+                      </>
+                    ) : null}
+                    {selected.status !== 'enabled' ? (
                       <ActionButton
-                        onClick={() => void run()}
+                        onClick={() => void setStatusFlag('enabled')}
                         disabled={busy || graphDirty}
-                        variant="secondary"
-                        icon={Play}
-                        label="Run now"
+                        variant="primary"
+                        icon={Check}
+                        label="Enable"
                         title={
-                          graphDirty
-                            ? 'Save the graph before running'
-                            : busy
-                              ? 'Busy…'
-                              : undefined
+                          graphDirty ? 'Save the graph before enabling' : busy ? 'Busy…' : undefined
                         }
                       />
+                    ) : (
                       <ActionButton
-                        onClick={() => void remove()}
+                        onClick={() => void setStatusFlag('disabled')}
                         disabled={busy}
-                        variant="danger"
-                        icon={Trash2}
-                        label="Delete"
+                        variant="ghost"
+                        icon={Pause}
+                        label="Disable"
                       />
-                    </div>
-                  </div>
-                </header>
-
-                <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-                  {busy ? (
-                    <div className="flex items-center gap-2 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-accent">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-                      Saving or running… fields are temporarily locked.
-                    </div>
-                  ) : null}
-                  {graphDirty ? (
-                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-                      Unsaved graph changes — click <strong>Save graph</strong> before Enable or Run
-                      now.
-                    </div>
-                  ) : null}
-                  {activeGraph ? (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-                          Graph
-                        </p>
-                        <p className="text-[11px] text-text-muted">
-                          {activeGraph.nodes.length} nodes · {activeGraph.edges.length} edges
-                          {graphDirty ? ' · unsaved' : ''}
-                        </p>
-                      </div>
-                      <WorkflowGraphCanvas
-                        graph={activeGraph}
-                        selectedNodeId={activeNodeId}
-                        runSteps={selectedRunSteps}
-                        editable
-                        busy={busy}
-                        onSelectNode={setActiveNodeId}
-                        onGraphChange={(g) => applyDraftGraph(g)}
-                        onError={(message) => setStatus(message)}
-                      />
-                      <p className="text-[11px] leading-4 text-text-muted">
-                        Drag nodes, connect handles, or use the palette. Save before enable or run.
-                        Approval and input stages never auto-skip.
-                      </p>
-                    </div>
-                  ) : null}
-                  <NodeInspector
-                    node={
-                      activeGraph
-                        ? activeGraph.nodes.find((n) => n.id === activeNodeId) ||
-                          activeGraph.nodes[0] ||
-                          null
-                        : null
-                    }
-                    graph={activeGraph || selected.graph}
-                    busy={busy}
-                    onSaveFields={async (nodeId, fields) => {
-                      mutateGraph(
-                        (g) => updateNodeFields(g, nodeId, fields),
-                        'Step updated (unsaved).'
-                      );
-                    }}
-                    onAddAfter={async (afterId) => {
-                      if (!activeGraph) return;
-                      const next = insertAgentAfter(activeGraph, afterId);
-                      const added = next.nodes.find(
-                        (n) => n.type === 'agent' && !activeGraph.nodes.some((o) => o.id === n.id)
-                      );
-                      applyDraftGraph(next, added?.id || afterId);
-                      setStatus('Agent step added (unsaved).');
-                    }}
-                    onRemove={async (nodeId) => {
-                      if (!activeGraph) return;
-                      const target = activeGraph.nodes.find((n) => n.id === nodeId);
-                      try {
-                        const next =
-                          target?.type === 'agent'
-                            ? removeAgentNode(activeGraph, nodeId)
-                            : removeNode(activeGraph, nodeId);
-                        applyDraftGraph(
-                          next,
-                          topologicalOrder(next)[0] ||
-                            next.nodes.find((n) => n.type !== 'trigger')?.id ||
-                            null
-                        );
-                        setStatus('Step removed (unsaved).');
-                      } catch (error) {
-                        setStatus(error instanceof Error ? error.message : String(error));
+                    )}
+                    <ActionButton
+                      onClick={() => void run()}
+                      disabled={busy || graphDirty}
+                      variant="secondary"
+                      icon={Play}
+                      label="Run now"
+                      title={
+                        graphDirty ? 'Save the graph before running' : busy ? 'Busy…' : undefined
                       }
-                    }}
-                    onSplit={async (nodeId) => {
-                      if (!activeGraph) return;
-                      try {
-                        const next = splitAgentPrompt(activeGraph, nodeId);
-                        applyDraftGraph(next);
-                        setStatus('Agent split into sequential steps (unsaved).');
-                      } catch (error) {
-                        setStatus(error instanceof Error ? error.message : String(error));
-                      }
-                    }}
-                  />
-
-                  {/* Per-flow run history (OpenHuman FlowRunsSidebar) */}
-                  <div className="rounded-2xl border border-border-muted bg-background-secondary/40 p-3 sm:p-4">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-                        Runs
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => void refreshRuns()}
-                        disabled={runsLoading}
-                        className="rounded-lg p-1.5 text-text-muted transition hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
-                        title="Refresh runs"
-                        aria-label="Refresh runs"
-                      >
-                        <RefreshCw
-                          className={`h-3.5 w-3.5 ${runsLoading ? 'animate-spin' : ''}`}
-                        />
-                      </button>
-                    </div>
-                    <WorkflowRunsList
-                      runs={runs}
-                      selectedRunId={selectedRunId}
-                      onSelect={setSelectedRunId}
-                      loading={runsLoading}
-                      emptyLabel="No runs yet. Use Run now to start one."
+                    />
+                    <ActionButton
+                      onClick={() => void remove()}
+                      disabled={busy}
+                      variant="danger"
+                      icon={Trash2}
+                      label="Delete"
                     />
                   </div>
                 </div>
-              </>
-            )}
-          </section>
-        </div>
+              </header>
 
-        {status ? (
-          <p
-            className="rounded-xl border border-border-muted bg-surface-muted/60 px-3 py-2 text-xs text-text-secondary"
-            role="status"
-          >
-            {status}
-          </p>
-        ) : null}
+              <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+                {busy ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-accent">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                    Saving or running… fields are temporarily locked.
+                  </div>
+                ) : null}
+                {graphDirty ? (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                    Unsaved graph changes — click <strong>Save graph</strong> before Enable or Run
+                    now.
+                  </div>
+                ) : null}
+                {activeGraph ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+                        Graph
+                      </p>
+                      <p className="text-[11px] text-text-muted">
+                        {activeGraph.nodes.length} nodes · {activeGraph.edges.length} edges
+                        {graphDirty ? ' · unsaved' : ''}
+                      </p>
+                    </div>
+                    <WorkflowGraphCanvas
+                      graph={activeGraph}
+                      selectedNodeId={activeNodeId}
+                      runSteps={selectedRunSteps}
+                      editable
+                      busy={busy}
+                      onSelectNode={setActiveNodeId}
+                      onGraphChange={(g) => applyDraftGraph(g)}
+                      onError={(message) => setStatus(message)}
+                    />
+                    <p className="text-[11px] leading-4 text-text-muted">
+                      Drag nodes, connect handles, or use the palette. Save before enable or run.
+                      Approval and input stages never auto-skip.
+                    </p>
+                  </div>
+                ) : null}
+                <NodeInspector
+                  node={
+                    activeGraph
+                      ? activeGraph.nodes.find((n) => n.id === activeNodeId) ||
+                        activeGraph.nodes[0] ||
+                        null
+                      : null
+                  }
+                  graph={activeGraph || selected.graph}
+                  busy={busy}
+                  onSaveFields={async (nodeId, fields) => {
+                    mutateGraph(
+                      (g) => updateNodeFields(g, nodeId, fields),
+                      'Step updated (unsaved).'
+                    );
+                  }}
+                  onAddAfter={async (afterId) => {
+                    if (!activeGraph) return;
+                    const next = insertAgentAfter(activeGraph, afterId);
+                    const added = next.nodes.find(
+                      (n) => n.type === 'agent' && !activeGraph.nodes.some((o) => o.id === n.id)
+                    );
+                    applyDraftGraph(next, added?.id || afterId);
+                    setStatus('Agent step added (unsaved).');
+                  }}
+                  onRemove={async (nodeId) => {
+                    if (!activeGraph) return;
+                    const target = activeGraph.nodes.find((n) => n.id === nodeId);
+                    try {
+                      const next =
+                        target?.type === 'agent'
+                          ? removeAgentNode(activeGraph, nodeId)
+                          : removeNode(activeGraph, nodeId);
+                      applyDraftGraph(
+                        next,
+                        topologicalOrder(next)[0] ||
+                          next.nodes.find((n) => n.type !== 'trigger')?.id ||
+                          null
+                      );
+                      setStatus('Step removed (unsaved).');
+                    } catch (error) {
+                      setStatus(error instanceof Error ? error.message : String(error));
+                    }
+                  }}
+                  onSplit={async (nodeId) => {
+                    if (!activeGraph) return;
+                    try {
+                      const next = splitAgentPrompt(activeGraph, nodeId);
+                      applyDraftGraph(next);
+                      setStatus('Agent split into sequential steps (unsaved).');
+                    } catch (error) {
+                      setStatus(error instanceof Error ? error.message : String(error));
+                    }
+                  }}
+                />
+
+                {/* Per-flow run history (OpenHuman FlowRunsSidebar) */}
+                <div className="rounded-2xl border border-border-muted bg-background-secondary/40 p-3 sm:p-4">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+                      Runs
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void refreshRuns()}
+                      disabled={runsLoading}
+                      className="rounded-lg p-1.5 text-text-muted transition hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+                      title="Refresh runs"
+                      aria-label="Refresh runs"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${runsLoading ? 'animate-spin' : ''}`} />
+                    </button>
+                  </div>
+                  <WorkflowRunsList
+                    runs={runs}
+                    selectedRunId={selectedRunId}
+                    onSelect={setSelectedRunId}
+                    loading={runsLoading}
+                    emptyLabel="No runs yet. Use Run now to start one."
+                  />
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+
+      {status ? (
+        <p
+          className="rounded-xl border border-border-muted bg-surface-muted/60 px-3 py-2 text-xs text-text-secondary"
+          role="status"
+        >
+          {status}
+        </p>
+      ) : null}
 
       <WorkflowRunInspector
         runId={selectedRunId}
@@ -903,7 +912,10 @@ function WorkflowWorkspaceBinder({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <label className="text-[11px] font-medium text-text-muted" htmlFor={`wf-space-${workflow.id}`}>
+      <label
+        className="text-[11px] font-medium text-text-muted"
+        htmlFor={`wf-space-${workflow.id}`}
+      >
         Workspace
       </label>
       <select
@@ -946,7 +958,9 @@ function WorkflowWorkspaceBinder({
             const project =
               projects.find((p) => p.canonicalKey === key) ||
               projects.find((p) => `hub:${p.hubProjectId}` === key) ||
-              projects.find((p) => p.launchpadProjectId != null && `lp:${p.launchpadProjectId}` === key);
+              projects.find(
+                (p) => p.launchpadProjectId != null && `lp:${p.launchpadProjectId}` === key
+              );
             if (project) {
               const fields = sessionFieldsFromActiveDivision(
                 activeDivisionFromUnifiedProject(project)
@@ -1055,12 +1069,8 @@ function NodeInspector({
   useEffect(() => {
     if (!node) return;
     setLabel(node.label || '');
-    setPrompt(
-      node.type === 'agent' || node.type === 'input' ? node.prompt || '' : ''
-    );
-    setMessage(
-      node.type === 'approval' || node.type === 'notify' ? node.message || '' : ''
-    );
+    setPrompt(node.type === 'agent' || node.type === 'input' ? node.prompt || '' : '');
+    setMessage(node.type === 'approval' || node.type === 'notify' ? node.message || '' : '');
     if (node.type === 'tool') {
       setToolName(node.toolName || '');
       setToolFilter('');
@@ -1116,9 +1126,7 @@ function NodeInspector({
     const q = toolFilter.trim().toLowerCase();
     if (!q) return mcpTools;
     return mcpTools.filter(
-      (t) =>
-        t.name.toLowerCase().includes(q) ||
-        (t.serverName || '').toLowerCase().includes(q)
+      (t) => t.name.toLowerCase().includes(q) || (t.serverName || '').toLowerCase().includes(q)
     );
   }, [mcpTools, toolFilter]);
 
@@ -1126,11 +1134,8 @@ function NodeInspector({
   const meta = NODE_META[node.type];
   const Icon = meta.icon;
   const agentCount = graph.nodes.filter((n) => n.type === 'agent').length;
-  const canRemove =
-    node.type !== 'trigger' &&
-    (node.type !== 'agent' || agentCount > 1);
-  const canSplit =
-    node.type === 'agent' && (prompt.includes('\n\n') || prompt.trim().length > 80);
+  const canRemove = node.type !== 'trigger' && (node.type !== 'agent' || agentCount > 1);
+  const canSplit = node.type === 'agent' && (prompt.includes('\n\n') || prompt.trim().length > 80);
 
   const save = async () => {
     if (node.type === 'agent') {
@@ -1158,11 +1163,7 @@ function NodeInspector({
       if (raw) {
         try {
           const parsed: unknown = JSON.parse(raw);
-          if (
-            parsed === null ||
-            typeof parsed !== 'object' ||
-            Array.isArray(parsed)
-          ) {
+          if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
             setArgsError('Arguments must be a JSON object (e.g. {"key": "value"}).');
             return;
           }
@@ -1534,9 +1535,7 @@ function NodeInspector({
                         onChange={(e) => {
                           const value = e.target.value;
                           setInputFields((prev) =>
-                            prev.map((f, i) =>
-                              i === index ? { ...f, placeholder: value } : f
-                            )
+                            prev.map((f, i) => (i === index ? { ...f, placeholder: value } : f))
                           );
                           setDirty(true);
                         }}
@@ -1545,9 +1544,7 @@ function NodeInspector({
                     </label>
                   ) : (
                     <label className="block space-y-1">
-                      <span className="text-[10px] text-text-muted">
-                        Options (one per line)
-                      </span>
+                      <span className="text-[10px] text-text-muted">Options (one per line)</span>
                       <textarea
                         value={(field.options || []).join('\n')}
                         disabled={busy}
@@ -1570,9 +1567,7 @@ function NodeInspector({
                           onChange={(e) => {
                             const multiSelect = e.target.checked;
                             setInputFields((prev) =>
-                              prev.map((f, i) =>
-                                i === index ? { ...f, multiSelect } : f
-                              )
+                              prev.map((f, i) => (i === index ? { ...f, multiSelect } : f))
                             );
                             setDirty(true);
                           }}

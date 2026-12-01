@@ -20,6 +20,7 @@ import { resolveWritableSessionCwd } from '../session/resolve-session-cwd';
 import { annotateReadToolForPdfs, createPdfAwareReadOptions } from '../utils/pdf-text';
 import { wrapReadToolForImageResizeErrors } from './image-resize-packaging';
 import { agentShellSpawnHook } from '../utils/agent-shell-env';
+import { guardSensitiveConfigTools } from '../config/sensitive-config-paths';
 import type { CheckpointService } from '../orchestration/checkpoint-service';
 
 /** Optional durable checkpoints for child subagents (M3). */
@@ -563,10 +564,13 @@ export async function runChildAgentSession(
             ...new Map(
               [
                 ...annotateReadToolForPdfs(
-                  createCodingTools(cwd, {
-                    bash: { spawnHook: agentShellSpawnHook },
-                    read: createPdfAwareReadOptions(),
-                  })
+                  guardSensitiveConfigTools(
+                    createCodingTools(cwd, {
+                      bash: { spawnHook: agentShellSpawnHook },
+                      read: createPdfAwareReadOptions(),
+                    }),
+                    cwd
+                  )
                 ),
                 ...(input.includeReadOnlyTools ? createReadOnlyTools(cwd) : []),
               ].map((tool) => [tool.name, tool])

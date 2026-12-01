@@ -315,23 +315,40 @@ const DIRECT_READ_KEYS = new Set<keyof AppConfig>([
 ]);
 
 /**
- * Fields safe to expose in the plaintext config file.
- * NEVER include API keys, tokens, or other secrets.
+ * Fields that must never be written to or read from config.public.json.
+ *
+ * The public file sits next to the default workspace and is writable with
+ * ordinary write/bash tools. The file watcher applies it with no config_write
+ * approval, so these fields would bypass the always-ask gate:
+ * sandbox and MCP write access (security boundary), default workspace and
+ * skills path (path hijack), and profile prompts (persistent prompt injection).
+ * Change them through Settings or the always-ask config_write tool.
  */
-export const EXPORTABLE_FIELDS: (keyof AppConfig)[] = [
+export const PUBLIC_CONFIG_NON_IMPORTABLE_FIELDS: readonly (keyof AppConfig)[] = [
+  'sandboxEnabled',
+  'mcpWriteAccessEnabled',
   'defaultWorkdir',
   'globalSkillsPath',
+  'profileDosPrompt',
+  'profileDontsPrompt',
+  'profileCustomPrompt',
+];
+
+/**
+ * Fields safe to expose in the plaintext config file.
+ * NEVER include API keys, tokens, or other secrets, and never include
+ * PUBLIC_CONFIG_NON_IMPORTABLE_FIELDS.
+ */
+export const EXPORTABLE_FIELDS: (keyof AppConfig)[] = [
   'theme',
   'screenSnapShortcut',
   'screenSnapWiggle',
   'screenSnapMode',
   'enableDevLogs',
-  'sandboxEnabled',
   'enableThinking',
   'desktopNotificationsEnabled',
   'memoryEnabled',
   'superContextMode',
-  'mcpWriteAccessEnabled',
   'jevEnabled',
   'meetingsEnabled',
   'matterEnabled',
@@ -340,9 +357,6 @@ export const EXPORTABLE_FIELDS: (keyof AppConfig)[] = [
   'provider',
   'contextWindow',
   'maxTokens',
-  'profileDosPrompt',
-  'profileDontsPrompt',
-  'profileCustomPrompt',
 ];
 
 /**
@@ -371,8 +385,8 @@ function assignOptionalPositiveNumber<K extends 'contextWindow' | 'maxTokens'>(
 }
 
 /**
- * Per-field type/value validators applied when importing the plaintext config
- * file (see `importSafeConfig`). Fields not listed here are accepted as-is.
+ * Per-field type/value validators shared by config_write and config.public.json
+ * import. Fields not listed here are rejected.
  */
 export const FIELD_VALIDATORS: Record<string, (v: unknown) => boolean> = {
   defaultWorkdir: (v) => typeof v === 'string',
@@ -401,6 +415,44 @@ export const FIELD_VALIDATORS: Record<string, (v: unknown) => boolean> = {
   profileDontsPrompt: (v) => typeof v === 'string',
   profileCustomPrompt: (v) => typeof v === 'string',
 };
+
+const NON_IMPORTABLE_PUBLIC_FIELDS = new Set<string>(PUBLIC_CONFIG_NON_IMPORTABLE_FIELDS);
+
+export function isNonImportablePublicConfigField(key: string): boolean {
+  return NON_IMPORTABLE_PUBLIC_FIELDS.has(key);
+}
+
+/**
+ * Same value check config_write uses before persisting a field.
+ * Unknown fields fail closed so a new setting is not imported or written
+ * until it has an explicit validator.
+ */
+export function isValidConfigFieldValue(key: string, value: unknown): boolean {
+  const validator = FIELD_VALIDATORS[key];
+  return typeof validator === 'function' && validator(value);
+}
+
+export interface PublicConfigImportResult {
+  applied: boolean;
+  /** File contained keys or values that must not live in config.public.json. */
+  droppedNonImportable: boolean;
+}
+
+/**
+ * Values from a parsed config.public.json object that are allowed to enter
+ * the encrypted store. Security, workspace, skills, and profile-prompt fields
+ * are ignored even if they are later added back to EXPORTABLE_FIELDS.
+ */
+export function selectPublicConfigUpdates(parsed: Record<string, unknown>): Partial<AppConfig> {
+  const updates: Partial<AppConfig> = {};
+  for (const key of EXPORTABLE_FIELDS) {
+    if (!(key in parsed) || parsed[key] === undefined) continue;
+    if (isNonImportablePublicConfigField(key)) continue;
+    if (!isValidConfigFieldValue(key, parsed[key])) continue;
+    (updates as Record<string, unknown>)[key] = parsed[key];
+  }
+  return updates;
+}
 
 const defaultProfiles: Record<ProviderProfileKey, ProviderProfile> = {
   anthropic: {
@@ -2194,19 +2246,21 @@ export class ConfigStore {
   }
 
   /**
-   * Import config from the plaintext JSON file, applying only safe fields.
-   * Returns true if any fields were applied, false otherwise.
+   * Import config from the plaintext JSON file.
+   * Applies only fields selected by `selectPublicConfigUpdates` (the same
+   * validators as config_write, minus security/prompt/skills fields).
    */
-  importSafeConfig(): boolean {
+  importSafeConfig(): PublicConfigImportResult {
+    const empty: PublicConfigImportResult = { applied: false, droppedNonImportable: false };
     const filePath = this.getPublicConfigPath();
-    if (!fs.existsSync(filePath)) return false;
+    if (!fs.existsSync(filePath)) return empty;
 
     let raw: string;
     try {
       raw = fs.readFileSync(filePath, 'utf-8');
     } catch (err) {
       logWarn('[ConfigStore] Failed to read public config file:', err);
-      return false;
+      return empty;
     }
 
     let parsed: Record<string, unknown>;
@@ -2214,33 +2268,32 @@ export class ConfigStore {
       parsed = JSON.parse(raw);
     } catch (err) {
       logWarn('[ConfigStore] Public config file contains malformed JSON, skipping import:', err);
-      return false;
+      return empty;
     }
 
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       logWarn('[ConfigStore] Public config file root is not an object, skipping import');
-      return false;
+      return empty;
     }
 
-    // Only apply fields that are in the exportable set AND pass type validation
-    const updates: Partial<AppConfig> = {};
-    for (const key of EXPORTABLE_FIELDS) {
-      if (key in parsed && parsed[key] !== undefined) {
-        const validator = FIELD_VALIDATORS[key];
-        if (validator && !validator(parsed[key])) {
-          logWarn(`[ConfigStore] Skipping invalid value for "${key}":`, parsed[key]);
-          continue;
-        }
-        (updates as Record<string, unknown>)[key] = parsed[key];
-      }
+    const updates = selectPublicConfigUpdates(parsed);
+    const droppedNonImportable = Object.keys(parsed).some((key) => {
+      if (parsed[key] === undefined) return false;
+      return !Object.prototype.hasOwnProperty.call(updates, key);
+    });
+    if (droppedNonImportable) {
+      const dropped = Object.keys(parsed).filter(
+        (key) => !Object.prototype.hasOwnProperty.call(updates, key)
+      );
+      logWarn('[ConfigStore] Ignored non-importable public config fields:', dropped);
     }
 
     if (Object.keys(updates).length > 0) {
       this.update(updates);
       log('[ConfigStore] Imported safe config from:', filePath, 'fields:', Object.keys(updates));
-      return true;
+      return { applied: true, droppedNonImportable };
     }
-    return false;
+    return { applied: false, droppedNonImportable };
   }
 
   /**

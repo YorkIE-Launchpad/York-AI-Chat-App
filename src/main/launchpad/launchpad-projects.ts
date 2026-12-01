@@ -11,10 +11,12 @@ import {
   parseLaunchPadProjectsPayload,
   type LaunchPadProjectListItem,
 } from '../../shared/unified-company-projects';
+import { PROJECT_CATALOG_CACHE_TTL_MS } from '../../shared/project-catalog-cache';
 import { ensureAuthenticatedSession } from '../auth/session';
 import { log, logWarn } from '../utils/logger';
 
-const CACHE_TTL_MS = 5 * 60 * 1000;
+/** Budgets change faster than the project list, so they stay on a short TTL. */
+const BUDGET_CACHE_TTL_MS = 5 * 60 * 1000;
 
 type FetchFn = typeof fetch;
 
@@ -158,7 +160,7 @@ export async function listLaunchPadProjects(options?: {
     !options?.forceRefresh &&
     cache &&
     cache.email === email &&
-    Date.now() - cache.fetchedAt < CACHE_TTL_MS
+    Date.now() - cache.fetchedAt < PROJECT_CATALOG_CACHE_TTL_MS
   ) {
     return cache.projects;
   }
@@ -241,7 +243,7 @@ export async function fetchProjectBudget(
     budgetCache &&
     budgetCache.email === email &&
     budgetCache.projectId === projectId &&
-    Date.now() - budgetCache.fetchedAt < CACHE_TTL_MS
+    Date.now() - budgetCache.fetchedAt < BUDGET_CACHE_TTL_MS
   ) {
     return budgetCache.budget;
   }

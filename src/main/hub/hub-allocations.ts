@@ -12,9 +12,9 @@
 import { authConfig } from '../../shared/auth-config';
 import type { AllocatedHubProject } from '../../shared/workspace-division';
 import { ensureAuthenticatedSession } from '../auth/session';
+import { PROJECT_CATALOG_CACHE_TTL_MS } from '../../shared/project-catalog-cache';
 import { log, logWarn } from '../utils/logger';
 
-const CACHE_TTL_MS = 5 * 60 * 1000;
 const PRIMARY_SKIP_TTL_MS = 10 * 60 * 1000;
 
 const PROJECTS_LIST = '/api/projects/list';
@@ -468,12 +468,7 @@ async function fetchProjectClientNameById(input: {
   fetchFn: FetchFn;
 }): Promise<string | null> {
   const path = `/api/projects/${encodeURIComponent(input.projectId)}`;
-  const result = await hubGetWithTokenRetry(
-    path,
-    input.token,
-    input.alternateToken,
-    input.fetchFn
-  );
+  const result = await hubGetWithTokenRetry(path, input.token, input.alternateToken, input.fetchFn);
   if (!result.ok || !isSuccessEnvelope(result.json)) {
     return null;
   }
@@ -481,10 +476,7 @@ async function fetchProjectClientNameById(input: {
   const data = asRecord(root?.data) || root;
   if (!data) return null;
   const nested =
-    asRecord(data.project) ||
-    asRecord(data.hubProject) ||
-    asRecord(data.clientProject) ||
-    null;
+    asRecord(data.project) || asRecord(data.hubProject) || asRecord(data.clientProject) || null;
   return extractClientName(data, nested);
 }
 
@@ -568,7 +560,7 @@ export async function listAllocatedProjects(options?: {
     !options?.forceRefresh &&
     cache &&
     cache.email === email.toLowerCase() &&
-    Date.now() - cache.fetchedAt < CACHE_TTL_MS
+    Date.now() - cache.fetchedAt < PROJECT_CATALOG_CACHE_TTL_MS
   ) {
     return cache.projects;
   }

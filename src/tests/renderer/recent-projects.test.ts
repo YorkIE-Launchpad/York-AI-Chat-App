@@ -19,12 +19,10 @@ describe('recent-projects', () => {
     list = pushRecentProject(list, project('hub:b', 'B'));
     list = pushRecentProject(list, project('hub:c', 'C'));
     list = pushRecentProject(list, project('hub:d', 'D'));
-    list = pushRecentProject(list, project('hub:e', 'E'));
-    list = pushRecentProject(list, project('hub:f', 'F'), 5);
-    expect(list.map((p) => p.canonicalKey)).toEqual(['hub:f', 'hub:e', 'hub:d', 'hub:c', 'hub:b']);
+    expect(list.map((p) => p.canonicalKey)).toEqual(['hub:d', 'hub:c', 'hub:b']);
 
-    list = pushRecentProject(list, project('hub:c', 'C renamed'), 5);
-    expect(list.map((p) => p.canonicalKey)).toEqual(['hub:c', 'hub:f', 'hub:e', 'hub:d', 'hub:b']);
+    list = pushRecentProject(list, project('hub:c', 'C renamed'));
+    expect(list.map((p) => p.canonicalKey)).toEqual(['hub:c', 'hub:d', 'hub:b']);
     expect(list[0].name).toBe('C renamed');
   });
 

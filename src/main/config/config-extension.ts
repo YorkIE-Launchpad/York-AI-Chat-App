@@ -22,7 +22,7 @@ import type {
   AgentRuntimeCustomTool,
 } from '../extensions/agent-runtime-extension';
 import type { ConfigStore, AppConfig } from './config-store';
-import { FIELD_VALIDATORS } from './config-store';
+import { isValidConfigFieldValue } from './config-store';
 
 /**
  * A custom tool definition extended with a `permission` marker. The
@@ -297,8 +297,7 @@ function createConfigWriteTool(configStore: ConfigStore): PermissionAwareTool {
         return toolTextResult('Error: "value" parameter is required.');
       }
 
-      const validator = FIELD_VALIDATORS[key];
-      if (validator && !validator(value)) {
+      if (!isValidConfigFieldValue(key, value)) {
         return toolTextResult(`Error: invalid value for field "${key}": ${JSON.stringify(value)}.`);
       }
 

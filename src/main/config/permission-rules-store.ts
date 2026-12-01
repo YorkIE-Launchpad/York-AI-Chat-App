@@ -16,6 +16,10 @@
 import type { PermissionRule } from '../../renderer/types';
 import { MCP_FIRST_PARTY_READ_TOOLS } from '../../shared/mcp-write-policy';
 import { isMcpWriteAccessDenied } from './mcp-write-access-store';
+import {
+  getSensitiveConfigUserDataDir,
+  toolCallTargetsSensitiveConfig,
+} from './sensitive-config-paths';
 
 // Mirrors the renderer defaults in src/renderer/store/index.ts
 const DEFAULT_RULES: PermissionRule[] = [
@@ -164,6 +168,8 @@ export function getPermissionRules(): PermissionRule[] {
  *
  * Matching order:
  *   0. MCP write kill-switch / per-connector writeEnabled (hard deny; beats always-allow)
+ *   0b. Writes that target userData config.public.json / config.json (hard deny;
+ *       beats always-allow and workflow auto-approve — subagents treat ask as allow)
  *   1. Explicit deny rules (hard-block; beats session always-allow)
  *   2. Session-scoped "always allow" memory
  *   3. First non-deny rule whose `tool` matches (case-insensitive) AND whose
@@ -201,6 +207,11 @@ export function decidePermission(
 
   // Global / per-connector write deny beats session always-allow.
   if (isMcpWriteAccessDenied(toolName)) {
+    return 'deny';
+  }
+
+  const userDataDir = getSensitiveConfigUserDataDir();
+  if (userDataDir && toolCallTargetsSensitiveConfig(toolName, input, userDataDir)) {
     return 'deny';
   }
 

@@ -5,12 +5,13 @@
  * config.public.json file in the user data directory.
  *
  * - On external file change: debounce 500ms, then import safe fields.
+ * - Security, workspace, skills, and profile-prompt fields are never imported.
  * - On config update from GUI: export safe fields to the file.
  * - Race condition handling: skip import if the change was triggered by our own export.
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { configStore, ConfigStore } from './config-store';
+import { configStore, ConfigStore, type AppConfig } from './config-store';
 import { log, logWarn } from '../utils/logger';
 
 const DEBOUNCE_MS = 500;
@@ -20,6 +21,20 @@ let watcher: fs.FSWatcher | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let lastExportTimestamp = 0;
 let started = false;
+
+type PublicConfigImportHandler = (previousConfig: AppConfig) => Promise<void> | void;
+
+let publicConfigImportHandler: PublicConfigImportHandler | null = null;
+
+/**
+ * Called after an external import actually changes the encrypted store.
+ * The app uses this to run the same post-mutation sync as Settings
+ * (env, sandbox, renderer). The handler is expected to export the normalized
+ * public file, which drops any security/prompt/skills keys that were planted.
+ */
+export function setPublicConfigImportHandler(handler: PublicConfigImportHandler | null): void {
+  publicConfigImportHandler = handler;
+}
 
 /**
  * Record that we just performed an export, so the next file-change event
@@ -35,6 +50,32 @@ function markOwnExport(): void {
  */
 function isOwnExport(): boolean {
   return Date.now() - lastExportTimestamp < SKIP_IMPORT_WINDOW_MS;
+}
+
+/**
+ * Import the public file, then normalize it.
+ * Applied changes go through the app handler (which syncs and re-exports).
+ * A file that only plants blocked fields is rewritten from the store so those
+ * keys do not linger beside the encrypted config.
+ */
+async function applyExternalPublicConfig(store: ConfigStore): Promise<void> {
+  const previous = store.getAll();
+  const result = store.importSafeConfig();
+  if (!result.applied && !result.droppedNonImportable) return;
+
+  if (result.applied && publicConfigImportHandler) {
+    await publicConfigImportHandler(previous);
+    log('[ConfigFileWatcher] Imported external changes from config.public.json');
+    return;
+  }
+
+  markOwnExport();
+  store.exportSafeConfig();
+  log(
+    result.applied
+      ? '[ConfigFileWatcher] Imported external changes from config.public.json'
+      : '[ConfigFileWatcher] Rewrote config.public.json without non-importable fields'
+  );
 }
 
 /**
@@ -55,10 +96,7 @@ function handleFileChange(): void {
     }
 
     try {
-      const imported = configStore.importSafeConfig();
-      if (imported) {
-        log('[ConfigFileWatcher] Imported external changes from config.public.json');
-      }
+      await applyExternalPublicConfig(configStore);
     } catch (err) {
       logWarn('[ConfigFileWatcher] Error importing config file:', err);
     }
@@ -91,10 +129,7 @@ export function exportOnConfigChange(): void {
 async function tryImportWithRetry(store: ConfigStore, retries = 2, delayMs = 200): Promise<void> {
   for (let i = 0; i <= retries; i++) {
     try {
-      const imported = store.importSafeConfig();
-      if (imported) {
-        log('[ConfigFileWatcher] Imported existing config.public.json on startup');
-      }
+      await applyExternalPublicConfig(store);
       return;
     } catch (err) {
       if (i === retries) {

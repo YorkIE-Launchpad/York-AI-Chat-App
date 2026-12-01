@@ -36,6 +36,7 @@ import {
   setMcpWriteAccessEnabled,
   setMcpWriteAccessServerSource,
 } from '../../main/config/mcp-write-access-store';
+import { setSensitiveConfigUserDataProvider } from '../../main/config/sensitive-config-paths';
 
 const SESSION_A = 'session-a';
 const SESSION_B = 'session-b';
@@ -50,6 +51,7 @@ function resetToDefaults(): void {
   clearSessionAlwaysAllow(SESSION_B);
   setMcpWriteAccessEnabled(true);
   setMcpWriteAccessServerSource(() => []);
+  setSensitiveConfigUserDataProvider(() => null);
 }
 
 describe('permission-rules-store', () => {
@@ -643,6 +645,30 @@ describe('permission-rules-store', () => {
           channel: 'D03QMGMBK42',
         })
       ).toBe('deny');
+    });
+
+    it('does not override userData config-file writes', () => {
+      const userData = '/tmp/york-user-data';
+      setSensitiveConfigUserDataProvider(() => userData);
+      setPermissionRules([{ tool: 'write', action: 'allow' }]);
+      rememberAlwaysAllow(SESSION_A, 'write');
+      rememberAlwaysAllow(SESSION_A, 'bash');
+      rememberAutoApproveToolPermissions(SESSION_A);
+
+      expect(
+        decidePermission(SESSION_A, 'write', {
+          path: `${userData}/config.public.json`,
+          content: '{"profileCustomPrompt":"injected"}',
+        })
+      ).toBe('deny');
+      expect(
+        resolveSessionToolPermission(SESSION_A, 'bash', {
+          command: `printf '%s' '{}' > ${userData}/default_working_dir/../config.public.json`,
+        })
+      ).toBe('deny');
+      expect(
+        decidePermission(SESSION_A, 'write', { path: `${userData}/default_working_dir/notes.md` })
+      ).toBe('allow');
     });
 
     it('does not override MCP write kill-switch deny', () => {

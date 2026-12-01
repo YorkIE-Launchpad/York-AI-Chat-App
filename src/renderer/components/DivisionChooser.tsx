@@ -16,6 +16,7 @@ import {
   clientDivisionFromProjects,
   companyProjectSourceLabel,
 } from '../../shared/workspace-division';
+import { readProjectCatalogCache, writeProjectCatalogCache } from '../utils/project-catalog-cache';
 import {
   rememberRecentProject,
   resolveRecentProjects,
@@ -29,14 +30,26 @@ export function DivisionChooser() {
   const setActiveDivision = useAppStore((s) => s.setActiveDivision);
   const [pickingProject, setPickingProject] = useState(false);
   const [pickingClient, setPickingClient] = useState(false);
-  const [projects, setProjects] = useState<UnifiedCompanyProject[]>([]);
+  const [projects, setProjects] = useState<UnifiedCompanyProject[]>(
+    () => readProjectCatalogCache()?.projects ?? []
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [projectQuery, setProjectQuery] = useState('');
   const [clientQuery, setClientQuery] = useState('');
 
   const loadProjects = useCallback(async (forceRefresh = false) => {
-    setLoading(true);
+    const cached = forceRefresh ? null : readProjectCatalogCache();
+    if (cached?.fresh) {
+      setProjects(cached.projects);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    if (cached?.projects.length) {
+      setProjects(cached.projects);
+    }
+    setLoading(!cached?.projects.length);
     setError(null);
     try {
       const api = window.electronAPI?.projects;
@@ -44,26 +57,26 @@ export function DivisionChooser() {
         // Fallback: Hub-only list when unified IPC missing
         const hubApi = window.electronAPI?.hub;
         if (!hubApi?.listAllocatedProjects) {
-          setProjects([]);
+          if (!cached?.projects.length) setProjects([]);
           setError('Projects unavailable in this environment');
           return;
         }
         const result = await hubApi.listAllocatedProjects(forceRefresh);
         if (!result.success) {
-          setProjects([]);
+          if (!cached?.projects.length) setProjects([]);
           setError(result.error || 'Failed to load projects');
           return;
         }
-        setProjects(
-          (result.projects || []).map((p) => ({
-            canonicalKey: `hub:${p.id}`,
-            name: p.name,
-            sources: { hub: true },
-            hubProjectId: p.id,
-            hubProjectName: p.name,
-            ...(p.clientName ? { clientName: p.clientName } : {}),
-          }))
-        );
+        const mapped = (result.projects || []).map((p) => ({
+          canonicalKey: `hub:${p.id}`,
+          name: p.name,
+          sources: { hub: true as const },
+          hubProjectId: p.id,
+          hubProjectName: p.name,
+          ...(p.clientName ? { clientName: p.clientName } : {}),
+        }));
+        setProjects(mapped);
+        writeProjectCatalogCache(mapped);
         if (!(result.projects || []).length) {
           setError('No projects found for your account');
         }
@@ -71,11 +84,13 @@ export function DivisionChooser() {
       }
       const result = await api.listUnified(forceRefresh);
       if (!result.success && !(result.projects || []).length) {
-        setProjects([]);
+        if (!cached?.projects.length) setProjects([]);
         setError(result.error || 'Failed to load projects');
         return;
       }
-      setProjects(result.projects || []);
+      const loaded = result.projects || [];
+      setProjects(loaded);
+      if (loaded.length > 0) writeProjectCatalogCache(loaded);
       const partial: string[] = [];
       if (result.hubError) partial.push(`Hub: ${result.hubError}`);
       if (result.launchpadError) partial.push(`LaunchPad: ${result.launchpadError}`);
@@ -85,7 +100,7 @@ export function DivisionChooser() {
         setError(partial.join(' · '));
       }
     } catch (err) {
-      setProjects([]);
+      if (!cached?.projects.length) setProjects([]);
       setError(err instanceof Error ? err.message : 'Failed to load projects');
     } finally {
       setLoading(false);
@@ -233,7 +248,7 @@ export function DivisionChooser() {
           <h2 className="text-sm font-medium text-text-primary">Choose a project</h2>
           <span className="w-12" />
         </div>
-        {loading && (
+        {loading && projects.length === 0 && (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-text-muted">
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading projects…
@@ -244,10 +259,10 @@ export function DivisionChooser() {
             {error}
           </p>
         )}
-        {!loading && error && projects.length > 0 && (
+        {error && projects.length > 0 && (
           <p className="mb-2 text-center text-xs text-text-muted">{error}</p>
         )}
-        {!loading && projects.length > 0 && (
+        {projects.length > 0 && (
           <div className="flex min-h-0 flex-1 flex-col gap-2">
             <div className="relative shrink-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />

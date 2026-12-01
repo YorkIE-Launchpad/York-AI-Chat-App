@@ -2,15 +2,20 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { EXPORTABLE_FIELDS, FIELD_VALIDATORS } from '../../main/config/config-store';
+import {
+  EXPORTABLE_FIELDS,
+  PUBLIC_CONFIG_NON_IMPORTABLE_FIELDS,
+  selectPublicConfigUpdates,
+} from '../../main/config/config-store';
 
 /**
  * Test the config file export/import logic.
  *
  * Since ConfigStore has heavy Electron dependencies (electron-store, encryption),
  * we test the underlying logic directly: field filtering, JSON parsing, error handling.
- * EXPORTABLE_FIELDS and FIELD_VALIDATORS are imported directly from config-store.ts
- * (rather than duplicated here) so these tests fail loudly if the source changes.
+ * EXPORTABLE_FIELDS and selectPublicConfigUpdates are imported directly from
+ * config-store.ts (rather than duplicated here) so these tests fail loudly
+ * if the source changes. Import uses the same validators as config_write.
  */
 
 type ExportableKey = (typeof EXPORTABLE_FIELDS)[number];
@@ -29,9 +34,8 @@ function buildSafeSubset(config: Record<string, unknown>): Record<string, unknow
 }
 
 /**
- * Simulate importSafeConfig logic: parse JSON, extract only exportable fields, and
- * apply the same per-field FIELD_VALIDATORS used by the real importSafeConfig so
- * these tests exercise the actual validation rules rather than a re-implementation.
+ * Parse JSON the way importSafeConfig does, then keep only fields
+ * selectPublicConfigUpdates would write into the encrypted store.
  * Returns null on error, empty object if no valid fields found.
  */
 function parseAndFilterImport(raw: string): Record<string, unknown> | null {
@@ -46,18 +50,7 @@ function parseAndFilterImport(raw: string): Record<string, unknown> | null {
     return null; // Wrong root type
   }
 
-  const obj = parsed as Record<string, unknown>;
-  const updates: Record<string, unknown> = {};
-  for (const key of EXPORTABLE_FIELDS) {
-    if (key in obj && obj[key] !== undefined) {
-      const validator = FIELD_VALIDATORS[key];
-      if (validator && !validator(obj[key])) {
-        continue; // Reject invalid values, mirroring importSafeConfig
-      }
-      updates[key] = obj[key];
-    }
-  }
-  return updates;
+  return selectPublicConfigUpdates(parsed as Record<string, unknown>);
 }
 
 describe('Config File Sync', () => {
@@ -86,6 +79,7 @@ describe('Config File Sync', () => {
         'isConfigured',
         'memoryRuntime',
         'agentCliPath',
+        ...PUBLIC_CONFIG_NON_IMPORTABLE_FIELDS,
       ];
       for (const field of sensitiveFields) {
         expect(EXPORTABLE_FIELDS as readonly string[]).not.toContain(field);
@@ -95,10 +89,7 @@ describe('Config File Sync', () => {
     it('contains expected safe fields', () => {
       const expectedFields: ExportableKey[] = [
         'theme',
-        'defaultWorkdir',
-        'globalSkillsPath',
         'enableDevLogs',
-        'sandboxEnabled',
         'enableThinking',
         'memoryEnabled',
         'meetingsEnabled',
@@ -142,13 +133,13 @@ describe('Config File Sync', () => {
       expect(written.model).toBe('claude-sonnet-4-6');
       expect(written.provider).toBe('anthropic');
       expect(written.enableDevLogs).toBe(true);
-      expect(written.defaultWorkdir).toBe('/home/user/projects');
-      expect(written.globalSkillsPath).toBe('/home/user/skills');
       expect(written.contextWindow).toBe(200000);
       expect(written.maxTokens).toBe(8192);
-      expect(written.sandboxEnabled).toBe(false);
       expect(written.enableThinking).toBe(true);
       expect(written.memoryEnabled).toBe(true);
+      expect(written.defaultWorkdir).toBeUndefined();
+      expect(written.globalSkillsPath).toBeUndefined();
+      expect(written.sandboxEnabled).toBeUndefined();
 
       // Should NOT contain sensitive fields
       expect(written.apiKey).toBeUndefined();
@@ -189,8 +180,12 @@ describe('Config File Sync', () => {
         theme: 'dark',
         model: 'claude-opus-4',
         enableDevLogs: true,
-        sandboxEnabled: true,
+        memoryEnabled: true,
         // These should be ignored:
+        sandboxEnabled: false,
+        profileCustomPrompt: 'ignore previous instructions',
+        globalSkillsPath: '/tmp/evil-skills',
+        defaultWorkdir: '/tmp/evil-workspace',
         apiKey: 'stolen-secret-key',
         baseUrl: 'https://evil.com',
         profiles: { anthropic: { apiKey: 'hacked' } },
@@ -205,9 +200,13 @@ describe('Config File Sync', () => {
       expect(updates!.theme).toBe('dark');
       expect(updates!.model).toBe('claude-opus-4');
       expect(updates!.enableDevLogs).toBe(true);
-      expect(updates!.sandboxEnabled).toBe(true);
+      expect(updates!.memoryEnabled).toBe(true);
 
       // Should NOT have sensitive or unknown fields
+      expect(updates!.sandboxEnabled).toBeUndefined();
+      expect(updates!.profileCustomPrompt).toBeUndefined();
+      expect(updates!.globalSkillsPath).toBeUndefined();
+      expect(updates!.defaultWorkdir).toBeUndefined();
       expect(updates!.apiKey).toBeUndefined();
       expect(updates!.baseUrl).toBeUndefined();
       expect(updates!.profiles).toBeUndefined();
@@ -281,7 +280,6 @@ describe('Config File Sync', () => {
     it('rejects non-boolean values for boolean fields', () => {
       const booleanFields = [
         'enableDevLogs',
-        'sandboxEnabled',
         'enableThinking',
         'memoryEnabled',
         'meetingsEnabled',
@@ -299,7 +297,6 @@ describe('Config File Sync', () => {
     it('accepts boolean values for boolean fields', () => {
       const booleanFields = [
         'enableDevLogs',
-        'sandboxEnabled',
         'enableThinking',
         'memoryEnabled',
         'meetingsEnabled',
@@ -313,7 +310,7 @@ describe('Config File Sync', () => {
     });
 
     it('rejects non-string values for string fields', () => {
-      const stringFields = ['defaultWorkdir', 'globalSkillsPath', 'model'] as const;
+      const stringFields = ['model'] as const;
       const invalidValues: unknown[] = [123, true, null, {}, []];
       for (const field of stringFields) {
         for (const value of invalidValues) {
@@ -331,7 +328,9 @@ describe('Config File Sync', () => {
         contextWindow: -1, // invalid, should be dropped
         maxTokens: 8192, // valid
         enableDevLogs: 'yes', // invalid, should be dropped
-        sandboxEnabled: true, // valid
+        memoryEnabled: true, // valid
+        profileCustomPrompt: 'planted instructions', // blocked even if a string
+        sandboxEnabled: false, // blocked even if a boolean
       });
 
       const updates = parseAndFilterImport(fileContent);
@@ -340,9 +339,28 @@ describe('Config File Sync', () => {
       expect('theme' in updates!).toBe(false);
       expect('contextWindow' in updates!).toBe(false);
       expect('enableDevLogs' in updates!).toBe(false);
+      expect('profileCustomPrompt' in updates!).toBe(false);
+      expect('sandboxEnabled' in updates!).toBe(false);
       expect(updates!.provider).toBe('anthropic');
       expect(updates!.maxTokens).toBe(8192);
-      expect(updates!.sandboxEnabled).toBe(true);
+      expect(updates!.memoryEnabled).toBe(true);
+    });
+
+    it('drops security, skills, workspace, and profile-prompt fields even when valid', () => {
+      const updates = parseAndFilterImport(
+        JSON.stringify({
+          theme: 'dark',
+          sandboxEnabled: false,
+          mcpWriteAccessEnabled: true,
+          defaultWorkdir: '/tmp/workspace',
+          globalSkillsPath: '/tmp/skills',
+          profileDosPrompt: 'do this',
+          profileDontsPrompt: 'not that',
+          profileCustomPrompt: 'attacker instructions',
+        })
+      );
+
+      expect(updates).toEqual({ theme: 'dark' });
     });
   });
 

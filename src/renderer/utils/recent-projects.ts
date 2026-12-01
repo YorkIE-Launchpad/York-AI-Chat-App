@@ -2,12 +2,14 @@ import type { UnifiedCompanyProject } from '../../shared/unified-company-project
 import { canonicalKeyForUnified } from '../../shared/unified-company-projects';
 
 export const RECENT_PROJECTS_STORAGE_KEY = 'york:recent-company-projects';
-export const RECENT_PROJECTS_LIMIT = 5;
+export const RECENT_PROJECTS_LIMIT = 3;
 
 function isRecentProject(value: unknown): value is UnifiedCompanyProject {
   if (!value || typeof value !== 'object') return false;
   const p = value as Partial<UnifiedCompanyProject>;
-  return typeof p.canonicalKey === 'string' && p.canonicalKey.length > 0 && typeof p.name === 'string';
+  return (
+    typeof p.canonicalKey === 'string' && p.canonicalKey.length > 0 && typeof p.name === 'string'
+  );
 }
 
 /** Prepend a project and keep at most `limit` unique entries (by canonical key). */

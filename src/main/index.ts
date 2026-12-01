@@ -187,7 +187,9 @@ import {
   startConfigFileWatcher,
   stopConfigFileWatcher,
   exportOnConfigChange,
+  setPublicConfigImportHandler,
 } from './config/config-file-watcher';
+import { setSensitiveConfigUserDataProvider } from './config/sensitive-config-paths';
 import { runConfigApiTest } from './config/config-test-routing';
 import { listOllamaModels } from './config/ollama-api';
 import { listYorkLlmModels } from './config/york-llm-api';
@@ -894,6 +896,8 @@ function resolveSubagentToolPermission(
   // treated as "allow" (bash, file writes, MCP writes run without confirmation). Only
   // explicit Deny rules and SUBAGENT_ALWAYS_DENIED_TOOLS block. Reviewed and accepted by
   // the team; do not report as a finding.
+  // Writes that target userData config.public.json / config.json are a hard deny inside
+  // decidePermission, so they stay denied here instead of being treated as allow.
   return decision === 'deny' ? 'deny' : 'allow';
 }
 
@@ -4911,6 +4915,18 @@ const syncConfigAfterMutation = async (previousConfig: AppConfig) => {
   return updatedConfig;
 };
 
+setSensitiveConfigUserDataProvider(() => {
+  try {
+    return app.getPath('userData');
+  } catch {
+    return null;
+  }
+});
+
+setPublicConfigImportHandler(async (previousConfig) => {
+  await syncConfigAfterMutation(previousConfig);
+});
+
 ipcMain.handle('config.save', async (_event, newConfig: Partial<AppConfig>) => {
   log('[Config] Saving config:', {
     ...newConfig,
@@ -5100,10 +5116,12 @@ ipcMain.handle('config.importFile', async () => {
   try {
     const previousConfig = configStore.getAll();
     const imported = configStore.importSafeConfig();
-    if (imported) {
+    if (imported.applied) {
       await syncConfigAfterMutation(previousConfig);
+    } else if (imported.droppedNonImportable) {
+      exportOnConfigChange();
     }
-    return { success: true, imported };
+    return { success: true, imported: imported.applied };
   } catch (error) {
     logError('[Config] Error importing config file:', error);
     return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };

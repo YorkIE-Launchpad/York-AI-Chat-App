@@ -216,6 +216,7 @@ import {
 import { createWindowsBashOperations } from './windows-bash-operations';
 import { agentShellSpawnHook } from '../utils/agent-shell-env';
 import { createLimaSandboxCodingTools, VIRTUAL_WORKSPACE_PATH } from './lima-sandbox-operations';
+import { guardSensitiveConfigTools } from '../config/sensitive-config-paths';
 import { createCompactionExtensionFactory } from './compaction-extension';
 import { remapCoworkVirtualPath, remapCoworkVirtualPathsInCommand } from './cowork-path-remap';
 
@@ -3279,10 +3280,13 @@ ${
       const rawCodingTools = (
         guestSandboxPath
           ? createLimaSandboxCodingTools(guestSandboxPath)
-          : createCodingTools(effectiveCwd, {
-              bash: bashOptions,
-              read: createPdfAwareReadOptions(),
-            })
+          : guardSensitiveConfigTools(
+              createCodingTools(effectiveCwd, {
+                bash: bashOptions,
+                read: createPdfAwareReadOptions(),
+              }),
+              effectiveCwd
+            )
       ) as ToolDefinition[];
       // The guest read tool resizes images on the host like the local one, so both get the wrapper.
       const codingTools = wrapReadToolForImageResizeErrors(annotateReadToolForPdfs(rawCodingTools));
