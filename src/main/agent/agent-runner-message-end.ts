@@ -30,8 +30,7 @@ interface ResolvedMessageEndPayload {
 
 const FOUR_XX_ERROR_RE = /\b4\d{2}\b/;
 
-export const USAGE_LIMIT_USER_MESSAGE =
-  "You've reached your API usage limit. Please contact your admin.";
+export const USAGE_LIMIT_USER_MESSAGE = 'This model has reached its shared usage limit for now.';
 
 export const CONTEXT_OVERFLOW_USER_MESSAGE =
   'Context window exceeded: the conversation (plus tools/files) is too large for this model. Compact the session or start a new chat, then retry.';
@@ -222,7 +221,7 @@ export function buildTerminalErrorMessage(errorText: string, partialText = ''): 
   let hint = '_Please retry. If this keeps happening, try again later or switch models._';
   const lower = errorText.toLowerCase();
   if (isUsageLimitError(errorText)) {
-    hint = '_Contact your admin to restore access._';
+    hint = '_Switch to York LLM in the model selector to keep going._';
   } else if (isRateLimitError(errorText)) {
     hint = '_Please retry later or contact your admin._';
   } else if (isContextOverflowError(errorText)) {
