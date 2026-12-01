@@ -75,6 +75,7 @@ import {
   GOAL_RUNNER_SKILL_NAME,
   HTML_ARTIFACT_SKILL_NAME,
   LAUNCHPAD_SKILL_NAME,
+  ORBIT_SKILL_NAME,
   YORK_OS_SKILL_NAME,
   isGoalTickPrompt,
   resolveSkillIntentExpansions,
@@ -2787,18 +2788,23 @@ ${hints.join('\n')}
               // Intent injections are independent (LaunchPad + york-os can both apply).
               // One-shot per session so history doesn't grow by a full SKILL.md each message.
               // Jev Choice routes skill/playbook when available; regex remains the fallback.
-              const expansions = await resolveSkillIntentExpansions(prompt, expandableSkills);
+              const orbitConnected = this.mcpManager?.isOrbitConnectorConnected() === true;
+              const expansions = await resolveSkillIntentExpansions(prompt, expandableSkills, {
+                orbitConnected,
+              });
               const labels = [
                 'LaunchPad delivery',
                 'York OS company',
                 'HTML artifact',
                 'goal-runner',
+                'Orbit',
               ];
               const names = [
                 LAUNCHPAD_SKILL_NAME,
                 YORK_OS_SKILL_NAME,
                 HTML_ARTIFACT_SKILL_NAME,
                 GOAL_RUNNER_SKILL_NAME,
+                ORBIT_SKILL_NAME,
               ];
               for (let i = 0; i < expansions.length; i += 1) {
                 const expansion = expansions[i]!;

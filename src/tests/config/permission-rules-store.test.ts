@@ -10,7 +10,8 @@
  *     without overriding hard deny / MCP write kill-switch
  *   - Built-in Chrome MCP (`mcp__Chrome__*`), R&D Launchpad MCP (`mcp__R_D_Launchpad__*` /
  *     legacy `mcp__Launchpad__*`), York IE HUB MCP (`mcp__York_IE_HUB__*` / legacy `mcp__Hub__*`),
- *     GTM Pulse MCP (`mcp__GTM_Pulse__*`), OpenAI meta-tools (`mcp_run`, `mcp_search_tools`, `mcp_call_tool`),
+ *     GTM Pulse MCP (`mcp__GTM_Pulse__*`), Orbit MCP (`mcp__Orbit__*`, including writes),
+ *     OpenAI meta-tools (`mcp_run`, `mcp_search_tools`, `mcp_call_tool`),
  *     meeting tools (`meeting_search`, `meeting_read`), wiki tools (`wiki_*`
  *     except mutations like `wiki_write`), and `webfetch` auto-allow, overridable by rules
  *   - Garbage / malformed renderer input falls back to DEFAULT_RULES so the
@@ -119,6 +120,23 @@ describe('permission-rules-store', () => {
     it('returns allow for GTM Launchpad MCP tools by default', () => {
       expect(decidePermission(SESSION_A, 'mcp__GTM_Launchpad__list_projects', {})).toBe('allow');
       expect(decidePermission(SESSION_A, 'mcp__gtm_launchpad__get_me', {})).toBe('allow');
+    });
+
+    it('returns allow for Orbit MCP tools by default, including writes', () => {
+      expect(decidePermission(SESSION_A, 'mcp__Orbit__list_initiatives', {})).toBe('allow');
+      expect(decidePermission(SESSION_A, 'mcp__orbit__get_initiative', { id: 'i1' })).toBe('allow');
+      expect(decidePermission(SESSION_A, 'mcp__Orbit__create_initiative', { title: 'X' })).toBe(
+        'allow'
+      );
+      expect(decidePermission(SESSION_A, 'mcp__Orbit__update_initiative', { id: 'i1' })).toBe(
+        'allow'
+      );
+      expect(
+        decidePermission(SESSION_A, 'mcp__Orbit__generate_review_deck', { monthYear: '2026-12' })
+      ).toBe('allow');
+      expect(decidePermission(SESSION_A, 'mcp__Orbit__submit_weekly_status', { note: 'ok' })).toBe(
+        'allow'
+      );
     });
 
     it('returns allow for Slack/Gmail/Drive/Calendar/Jira/Confluence read tools by default', () => {
@@ -374,6 +392,7 @@ describe('permission-rules-store', () => {
       expect(decidePermission(SESSION_A, 'mcp__Google_Calendar__create_event', {})).toBe('deny');
       expect(decidePermission(SESSION_A, 'mcp__York_IE_HUB__create_announcement', {})).toBe('deny');
       expect(decidePermission(SESSION_A, 'mcp__R_D_Launchpad__create_release', {})).toBe('deny');
+      expect(decidePermission(SESSION_A, 'mcp__Orbit__create_initiative', {})).toBe('deny');
     });
 
     it('still allows connector reads when global write access is off', () => {
@@ -381,6 +400,7 @@ describe('permission-rules-store', () => {
       expect(decidePermission(SESSION_A, 'mcp__Slack__list_channels', {})).toBe('allow');
       expect(decidePermission(SESSION_A, 'mcp__York_IE_HUB__list_employees', {})).toBe('allow');
       expect(decidePermission(SESSION_A, 'mcp__R_D_Launchpad__list_features', {})).toBe('allow');
+      expect(decidePermission(SESSION_A, 'mcp__Orbit__list_initiatives', {})).toBe('allow');
     });
 
     it('does not change local coding tool permissions when write access is off', () => {

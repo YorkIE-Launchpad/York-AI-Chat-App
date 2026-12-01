@@ -12,6 +12,7 @@
  * Dependencies: config-store (via mcp-config-store)
  */
 import type { McpServerStatus } from '../../shared/ipc-types';
+import { isOrbitMcpServerConfig } from '../../shared/orbit-mcp';
 import {
   Client,
   SSEClientTransport,
@@ -3069,6 +3070,16 @@ export class MCPManager {
     }
 
     return status;
+  }
+
+  /** True when the York IE Orbit / throughline MCP server is connected and has tools. */
+  isOrbitConnectorConnected(): boolean {
+    for (const status of this.getServerStatus()) {
+      if (!status.connected) continue;
+      const config = this.serverConfigs.get(status.id);
+      if (config && isOrbitMcpServerConfig(config)) return true;
+    }
+    return false;
   }
 
   /**

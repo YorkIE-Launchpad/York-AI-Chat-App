@@ -92,7 +92,7 @@ describe('sensitive userData config paths', () => {
       [
         {
           name: 'write',
-          execute: () => {
+          execute: (_toolCallId: string, _params: unknown) => {
             wrote = true;
             return 'wrote';
           },

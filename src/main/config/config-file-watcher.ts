@@ -87,7 +87,7 @@ function handleFileChange(): void {
     clearTimeout(debounceTimer);
   }
 
-  debounceTimer = setTimeout(() => {
+  debounceTimer = setTimeout(async () => {
     debounceTimer = null;
 
     if (isOwnExport()) {

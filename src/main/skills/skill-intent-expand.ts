@@ -15,6 +15,7 @@ export const LAUNCHPAD_SKILL_NAME = 'rnd-launchpad-mcp-sdlc';
 export const YORK_OS_SKILL_NAME = 'york-os';
 export const HTML_ARTIFACT_SKILL_NAME = 'html-artifact';
 export const GOAL_RUNNER_SKILL_NAME = 'goal-runner';
+export const ORBIT_SKILL_NAME = 'orbit';
 
 const LAUNCHPAD_SKILL_BLOCK_RE = new RegExp(`<skill\\s+name=["']${LAUNCHPAD_SKILL_NAME}["']`, 'i');
 const YORK_OS_SKILL_BLOCK_RE = new RegExp(`<skill\\s+name=["']${YORK_OS_SKILL_NAME}["']`, 'i');
@@ -26,6 +27,7 @@ const GOAL_RUNNER_SKILL_BLOCK_RE = new RegExp(
   `<skill\\s+name=["']${GOAL_RUNNER_SKILL_NAME}["']`,
   'i'
 );
+const ORBIT_SKILL_BLOCK_RE = new RegExp(`<skill\\s+name=["']${ORBIT_SKILL_NAME}["']`, 'i');
 
 const SKILL_BLOCK_RE = /<skill\s+name=["'][^"']+["'][\s\S]*?<\/skill>/gi;
 const REFERENCE_CHAR_CAP = 12_000;
@@ -388,7 +390,8 @@ export function expandYorkOsSkillIntent(
  */
 export async function resolveSkillIntentExpansions(
   prompt: string,
-  skills: ExpandableSkillRef[]
+  skills: ExpandableSkillRef[],
+  options?: { orbitConnected?: boolean }
 ): Promise<SkillIntentExpandResult[]> {
   const results: SkillIntentExpandResult[] = [];
   let jevIntent: string | null = null;
@@ -425,6 +428,7 @@ export async function resolveSkillIntentExpansions(
   results.push(expandYorkOsSkillIntent(prompt, skills, yorkKindFromJev));
   results.push(expandHtmlArtifactSkillIntent(prompt, skills, forceHtml));
   results.push(expandGoalRunnerSkillIntent(prompt, skills, forceGoal));
+  results.push(expandOrbitSkillIntent(prompt, skills, options?.orbitConnected === true));
   return results;
 }
 
@@ -493,6 +497,65 @@ export function isGoalRunnerIntent(prompt: string): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * York IE Orbit (throughline) — strategic initiatives, not the Matter radar orbit.
+ * Matter phrases like "now orbit" do not match unless the prompt is clearly the product.
+ */
+export function isOrbitSkillIntent(prompt: string): boolean {
+  const text = stripSkillBlocks(prompt);
+  if (!text) return false;
+
+  if (
+    /\bthroughline\b/i.test(text) ||
+    /orbit\.yorkdevs\.link/i.test(text) ||
+    /\byork ie orbit\b/i.test(text)
+  ) {
+    return true;
+  }
+
+  const matterOrbitOnly =
+    /\b(now|today|this week|week|watching)\s+orbit\b/i.test(text) &&
+    !/\binitiatives?\b/i.test(text);
+
+  if (/\borbit\b/i.test(text) && !matterOrbitOnly) return true;
+
+  if (
+    /\binitiatives?\b/i.test(text) &&
+    /\b(milestones?|resourcing|weekly status|portfolio|strategic pillars?|function heads?|function leads?|gap analysis|review decks?)\b/i.test(
+      text
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Inject the Orbit skill only when the Orbit / throughline MCP connector is connected
+ * and the prompt is about that product.
+ */
+export function expandOrbitSkillIntent(
+  prompt: string,
+  skills: ExpandableSkillRef[],
+  connected?: boolean
+): SkillIntentExpandResult {
+  if (!connected) {
+    return { expanded: false, text: prompt };
+  }
+  if (hasSkillBlock(prompt, ORBIT_SKILL_BLOCK_RE)) {
+    return { expanded: false, text: prompt };
+  }
+  if (!isOrbitSkillIntent(prompt)) {
+    return { expanded: false, text: prompt };
+  }
+  const skill = findSkill(skills, ORBIT_SKILL_NAME);
+  if (!skill) {
+    return { expanded: false, text: prompt };
+  }
+  return wrapExpanded(prompt, skill);
 }
 
 export function expandGoalRunnerSkillIntent(

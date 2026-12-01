@@ -55,6 +55,21 @@ profile, users, skill library, and audit logs. MCP namespace is
 Protocol: mutations preview first, then retry with `confirm: true`. Discover
 live tools via `GetDynamicTools` — RBAC may hide some.
 
+## Orbit (York IE Orbit / throughline)
+
+Load `orbit` **only when the Orbit MCP connector is connected**. Product brand is
+Orbit; npm name is throughline. This is not the Matter radar orbit.
+
+Initiatives are the source of truth. Hub links supply allocation and headcount
+only — monthly cost is Leadership-entered and never comes from Hub. Generated
+decks are frozen snapshots; re-run creates a new deck.
+
+The connected server is name **Orbit**, HTTP (Streamable),
+`https://orbit.yorkdevs.link/mcp`, with writes only when Allow writes is on.
+Tools are `mcp__Orbit__*` (16 on the live server). Catalog:
+`orbit` skill `references/tools.md`. If the connector is disconnected, skip it
+and say so.
+
 ## R&D Pulse / GTM Pulse
 
 No fixed inventory in-repo. After client/project identity is known, use
@@ -145,7 +160,7 @@ Persistent commitments. Distinct from Matter signals, which re-rank every scan.
 When the ask is status, brief, prep, or “what’s going on with X”, plan to touch
 every **connected** system that can hold signal:
 
-`[ ] Hub  [ ] Launchpad (if delivery)  [ ] Slack  [ ] Gmail  [ ] Meetings`
+`[ ] Hub  [ ] Launchpad (if delivery)  [ ] Orbit (if the initiative connector is connected)  [ ] Slack  [ ] Gmail  [ ] Meetings`
 `[ ] Drive  [ ] Calendar  [ ] Jira  [ ] Confluence  [ ] Pulse (if metrics)`
 `[ ] Matter (radar)  [ ] Loops (commitments)`
 

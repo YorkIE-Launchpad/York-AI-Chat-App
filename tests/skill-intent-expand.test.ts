@@ -7,16 +7,19 @@ import {
   GOAL_RUNNER_SKILL_NAME,
   HTML_ARTIFACT_SKILL_NAME,
   LAUNCHPAD_SKILL_NAME,
+  ORBIT_SKILL_NAME,
   YORK_OS_SKILL_NAME,
   classifyYorkOsIntent,
   expandGoalRunnerSkillIntent,
   expandHtmlArtifactSkillIntent,
   expandLaunchPadSkillIntent,
+  expandOrbitSkillIntent,
   expandYorkOsSkillIntent,
   isConfluenceDocumentIntent,
   isGoalRunnerIntent,
   isHtmlArtifactIntent,
   isLaunchPadDeliveryIntent,
+  isOrbitSkillIntent,
   isYorkOsCompanyIntent,
   isYorkReportIntent,
 } from '../src/main/skills/skill-intent-expand';
@@ -315,6 +318,35 @@ describe('html-artifact intent', () => {
       expect(result.text).toContain('York IE report style');
       expect(result.text).toContain('Every section is guidance');
       expect(result.text).toContain('york-report-template.html');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('orbit skill intent', () => {
+  it('matches York IE Orbit and throughline, not the Matter radar', () => {
+    expect(isOrbitSkillIntent('what is on orbit.yorkdevs.link')).toBe(true);
+    expect(isOrbitSkillIntent('list throughline initiatives')).toBe(true);
+    expect(isOrbitSkillIntent('show the York IE Orbit portfolio')).toBe(true);
+    expect(isOrbitSkillIntent('which initiatives are blocked and missing milestones')).toBe(true);
+    expect(isOrbitSkillIntent('Snooze the Now orbit')).toBe(false);
+    expect(isOrbitSkillIntent('what is in the today orbit')).toBe(false);
+    expect(isOrbitSkillIntent('what is the weather today?')).toBe(false);
+  });
+
+  it('injects the skill only when Orbit is connected', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'york-orbit-skill-'));
+    try {
+      writeSkill(root, ORBIT_SKILL_NAME, '# York IE Orbit');
+      const skills = discoverSkillsFromPaths([root]);
+      const user = 'Show blocked initiatives in Orbit';
+      expect(expandOrbitSkillIntent(user, skills, false).expanded).toBe(false);
+      const result = expandOrbitSkillIntent(user, skills, true);
+      expect(result.expanded).toBe(true);
+      expect(result.skillName).toBe(ORBIT_SKILL_NAME);
+      expect(result.text).toContain('# York IE Orbit');
+      expect(result.text).toContain(user);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

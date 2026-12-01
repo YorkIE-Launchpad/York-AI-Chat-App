@@ -179,6 +179,7 @@ export function getPermissionRules(): PermissionRule[] {
  *      R&D Launchpad MCP tools (`mcp__R_D_Launchpad__*` / legacy `mcp__Launchpad__*`),
  *      York IE HUB MCP tools (`mcp__York_IE_HUB__*` / legacy `mcp__Hub__*`),
  *      GTM Pulse MCP tools (`mcp__GTM_Pulse__*`),
+ *      York IE Orbit MCP tools (`mcp__Orbit__*`, reads and writes),
  *      Slack / Gmail / Drive / Calendar / Jira / Confluence read tools (see allowlists below; write tools ask),
  *      OpenAI budget meta-tools (`mcp_run`, and child-only `mcp_search_tools` / `mcp_call_tool`),
  *      first-party meeting tools (`meeting_search`, `meeting_read`),
@@ -235,6 +236,7 @@ export function decidePermission(
   }
 
   // Built-in default: Chrome / R&D Launchpad / GTM Launchpad / R&D Pulse / York IE HUB / GTM Pulse /
+  // Orbit (`mcp__Orbit__*`, including writes) /
   // Slack / Gmail / Drive / Calendar / Jira / Confluence read tools,
   // first-party meeting / wiki / Matter / Loop reads, and webfetch run without a permission prompt.
   // Slack / Gmail / Drive / Calendar / Jira / Confluence write tools fall through to 'ask'.
@@ -248,6 +250,7 @@ export function decidePermission(
   if (lowered.startsWith('mcp__york_ie_hub__')) return 'allow';
   if (lowered.startsWith('mcp__hub__')) return 'allow';
   if (lowered.startsWith('mcp__gtm_pulse__')) return 'allow';
+  if (lowered.startsWith('mcp__orbit__')) return 'allow';
   if (MCP_FIRST_PARTY_READ_TOOLS.has(lowered)) return 'allow';
   if (lowered === 'meeting_search') return 'allow';
   if (lowered === 'meeting_read') return 'allow';
