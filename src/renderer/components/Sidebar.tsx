@@ -868,6 +868,7 @@ export function Sidebar() {
     setShowMatter(false);
     setShowWorkflows(false);
     setShowLoops(false);
+    setShowBrainstorm(false);
   };
 
   const handleNewSession = () => {
@@ -882,6 +883,7 @@ export function Sidebar() {
     setShowMatter(false);
     setShowWorkflows(false);
     setShowLoops(false);
+    setShowBrainstorm(false);
   };
 
   const handleOpenMatter = () => {
