@@ -3,13 +3,16 @@
  * → York LLM. Does not force-migrate intentional Auto / Claude / GPT / Gemini picks.
  */
 import {
+  isYorkLlmBaseUrl,
+  isYorkLlmV1ModelId,
   needsConcreteYorkLlmModel,
   shouldMigrateToYorkLlmDefault,
+  YORK_LLM_PROVIDER,
+  YORK_LLM_V1_MODEL_ID,
   yorkLlmSelectionPayload,
 } from '../../shared/york-llm-config';
-import { log, logWarn } from '../utils/logger';
+import { log } from '../utils/logger';
 import { configStore } from './config-store';
-import { listYorkLlmModels } from './york-llm-api';
 
 let bootstrapStarted = false;
 
@@ -22,59 +25,28 @@ export async function bootstrapYorkLlmDefault(): Promise<void> {
     return;
   }
 
-  try {
-    const models = await listYorkLlmModels({ forceRefresh: true });
-    const first = models[0];
-    if (!first?.id) {
-      // Keep York provider/baseUrl with empty model.
-      const yorkShape = yorkLlmSelectionPayload('');
-      configStore.update({
-        ...yorkShape,
-        isConfigured: false,
-      });
-      logWarn(
-        '[Config] York LLM default migration: listing returned no models; kept York shape without model id'
-      );
-      return;
-    }
-
-    const payload = yorkLlmSelectionPayload(first.id);
-    configStore.update({
-      ...payload,
-      isConfigured: true,
-    });
-    log(`[Config] Migrated default model to York LLM: ${first.id}`);
-  } catch (error) {
-    const yorkShape = yorkLlmSelectionPayload('');
-    configStore.update({
-      ...yorkShape,
-      isConfigured: false,
-    });
-    logWarn('[Config] York LLM default migration listing failed; kept York shape:', error);
-  }
+  configStore.update({
+    ...yorkLlmSelectionPayload(YORK_LLM_V1_MODEL_ID),
+    isConfigured: true,
+  });
+  log(`[Config] Migrated default model to York LLM: ${YORK_LLM_V1_MODEL_ID}`);
 }
 
 /**
- * Fill an empty York LLM selection with the first listed model.
- * Returns true when config was updated.
+ * Fill an empty York LLM selection, or retarget an older York host model,
+ * to the pinned Qwen4 file. Returns true when config was updated.
  */
 export async function ensureConcreteYorkLlmModel(): Promise<boolean> {
   const current = configStore.getAll();
-  if (!needsConcreteYorkLlmModel(current)) return false;
+  const model = current.model?.trim() ?? '';
+  const onYorkHost = current.provider === YORK_LLM_PROVIDER && isYorkLlmBaseUrl(current.baseUrl);
+  const needsPin = onYorkHost && Boolean(model) && !isYorkLlmV1ModelId(model);
+  if (!needsConcreteYorkLlmModel(current) && !needsPin) return false;
 
-  try {
-    const models = await listYorkLlmModels();
-    const first = models[0];
-    if (!first?.id) return false;
-
-    configStore.update({
-      ...yorkLlmSelectionPayload(first.id),
-      isConfigured: true,
-    });
-    log(`[Config] Selected York LLM model ${first.id} (stored selection had no model id)`);
-    return true;
-  } catch (error) {
-    logWarn('[Config] Could not resolve a York LLM model id:', error);
-    return false;
-  }
+  configStore.update({
+    ...yorkLlmSelectionPayload(YORK_LLM_V1_MODEL_ID),
+    isConfigured: true,
+  });
+  log(`[Config] Selected York LLM V1 model ${YORK_LLM_V1_MODEL_ID}`);
+  return true;
 }

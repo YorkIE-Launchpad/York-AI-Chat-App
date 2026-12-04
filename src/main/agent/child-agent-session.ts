@@ -41,7 +41,9 @@ import { resolveAutoModelIfNeeded } from './auto-model-resolve';
 import { reportHubGovernanceUsageFromCompletion } from '../hub/hub-ai-governance';
 import {
   isYorkLlmBaseUrl,
+  isYorkLlmV1ModelId,
   resolveYorkLlmApiKey,
+  YORK_LLM_V1_MODEL_ID,
   shouldSkipHubUsageForYorkLlm,
   YORK_LLM_PROVIDER,
   YORK_LLM_ZERO_COST,
@@ -324,6 +326,10 @@ async function resolveChildPiModel(options: {
       baseUrl = autoRoute.baseUrl;
       apiKey = autoRoute.apiKey || apiKey;
     }
+  }
+
+  if (isYorkLlmBaseUrl(baseUrl) && !isYorkLlmV1ModelId(modelString)) {
+    modelString = YORK_LLM_V1_MODEL_ID;
   }
 
   if (!isProviderAllowedInDivision(provider, options.division)) {

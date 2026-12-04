@@ -53,7 +53,7 @@ describe('resolveAutoModelIfNeeded York fast tier', () => {
   });
 
   it('prefers York LLM for low-complexity Auto prompts when available', async () => {
-    listYorkLlmModels.mockResolvedValue([{ id: '/models/york.gguf', name: 'York LLM V1' }]);
+    listYorkLlmModels.mockResolvedValue([{ id: 'Qwen/Qwen4-35B-A3B-FP8', name: 'York LLM V1' }]);
 
     const result = await resolveAutoModelIfNeeded({
       model: 'auto',
@@ -63,7 +63,7 @@ describe('resolveAutoModelIfNeeded York fast tier', () => {
 
     expect(result.usedAuto).toBe(true);
     expect(result.provider).toBe(YORK_LLM_PROVIDER);
-    expect(result.modelId).toBe('/models/york.gguf');
+    expect(result.modelId).toBe('Qwen/Qwen4-35B-A3B-FP8');
     expect(result.customProtocol).toBe('openai');
     expect(result.baseUrl).toBe(DEFAULT_YORK_LLM_BASE_URL);
     expect(result.pick?.tier).toBe('fast');
@@ -77,11 +77,11 @@ describe('resolveAutoModelIfNeeded York fast tier', () => {
       model: 'auto',
       preference: 'eco',
       promptText: 'hi',
-      yorkLlmModelId: '/models/prefetched.gguf',
+      yorkLlmModelId: 'Qwen/Qwen4-35B-A3B-FP8',
     });
 
     expect(result.provider).toBe(YORK_LLM_PROVIDER);
-    expect(result.modelId).toBe('/models/prefetched.gguf');
+    expect(result.modelId).toBe('Qwen/Qwen4-35B-A3B-FP8');
     expect(listYorkLlmModels).not.toHaveBeenCalled();
   });
 
@@ -122,7 +122,7 @@ describe('resolveAutoModelIfNeeded York fast tier', () => {
   });
 
   it('routes hard prompts to York LLM when it is the only available model', async () => {
-    listYorkLlmModels.mockResolvedValue([{ id: '/models/york.gguf', name: 'York LLM V1' }]);
+    listYorkLlmModels.mockResolvedValue([{ id: 'Qwen/Qwen4-35B-A3B-FP8', name: 'York LLM V1' }]);
     const result = await resolveAutoModelIfNeeded({
       model: 'auto',
       preference: 'max',
@@ -134,7 +134,7 @@ describe('resolveAutoModelIfNeeded York fast tier', () => {
     });
 
     expect(result.provider).toBe(YORK_LLM_PROVIDER);
-    expect(result.modelId).toBe('/models/york.gguf');
+    expect(result.modelId).toBe('Qwen/Qwen4-35B-A3B-FP8');
     expect(result.pick?.reason).toContain('york-llm-only');
   });
 

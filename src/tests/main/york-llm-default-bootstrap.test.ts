@@ -30,23 +30,22 @@ describe('bootstrapYorkLlmDefault', () => {
     getAll.mockReset();
   });
 
-  it('migrates openrouter/free to first York LLM model', async () => {
+  it('migrates openrouter/free to the pinned York LLM alias', async () => {
     getAll.mockReturnValue({
       provider: 'openrouter',
       model: 'openrouter/free',
     });
-    listYorkLlmModels.mockResolvedValue([{ id: '/models/a.gguf', name: 'York LLM V1' }]);
 
     const { bootstrapYorkLlmDefault } =
       await import('../../main/config/york-llm-default-bootstrap');
     await bootstrapYorkLlmDefault();
 
-    expect(listYorkLlmModels).toHaveBeenCalledWith({ forceRefresh: true });
+    expect(listYorkLlmModels).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
         provider: YORK_LLM_PROVIDER,
         baseUrl: DEFAULT_YORK_LLM_BASE_URL,
-        model: '/models/a.gguf',
+        model: 'Qwen/Qwen4-35B-A3B-FP8',
         isConfigured: true,
       })
     );
@@ -70,25 +69,24 @@ describe('bootstrapYorkLlmDefault', () => {
       baseUrl: DEFAULT_YORK_LLM_BASE_URL,
       model: '',
     });
-    listYorkLlmModels.mockResolvedValue([{ id: '/models/a.gguf', name: 'York LLM V1' }]);
-
     const { ensureConcreteYorkLlmModel } =
       await import('../../main/config/york-llm-default-bootstrap');
     await expect(ensureConcreteYorkLlmModel()).resolves.toBe(true);
+    expect(listYorkLlmModels).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
         provider: YORK_LLM_PROVIDER,
-        model: '/models/a.gguf',
+        model: 'Qwen/Qwen4-35B-A3B-FP8',
         isConfigured: true,
       })
     );
   });
 
-  it('leaves a concrete York model and local Ollama alone', async () => {
+  it('leaves the pinned Qwen4 model and local Ollama alone', async () => {
     getAll.mockReturnValue({
       provider: YORK_LLM_PROVIDER,
       baseUrl: DEFAULT_YORK_LLM_BASE_URL,
-      model: '/models/kept.gguf',
+      model: 'Qwen/Qwen4-35B-A3B-FP8',
     });
     const { ensureConcreteYorkLlmModel } =
       await import('../../main/config/york-llm-default-bootstrap');
@@ -102,6 +100,25 @@ describe('bootstrapYorkLlmDefault', () => {
     });
     await expect(ensureConcreteYorkLlmModel()).resolves.toBe(false);
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('retargets an older York host model to the pinned Qwen4 file', async () => {
+    getAll.mockReturnValue({
+      provider: YORK_LLM_PROVIDER,
+      baseUrl: DEFAULT_YORK_LLM_BASE_URL,
+      model: 'Qwen3.8-Flash-Next',
+    });
+
+    const { ensureConcreteYorkLlmModel } =
+      await import('../../main/config/york-llm-default-bootstrap');
+    await expect(ensureConcreteYorkLlmModel()).resolves.toBe(true);
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: YORK_LLM_PROVIDER,
+        model: 'Qwen/Qwen4-35B-A3B-FP8',
+        isConfigured: true,
+      })
+    );
   });
 
   it('does not migrate intentional Claude picks', async () => {

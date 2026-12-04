@@ -3,6 +3,11 @@ import { BACKEND_PROXY_PLACEHOLDER_KEY } from './backend-config';
 export const DEFAULT_YORK_LLM_BASE_URL = 'http://llm.yorkdevs.link:2222/v1';
 export const DEFAULT_YORK_LLM_MAX_CONCURRENT = 4;
 export const YORK_LLM_DISPLAY_NAME = 'York LLM V1';
+/**
+ * Model id the shared server accepts for York LLM V1.
+ * Retired aliases such as Qwen3.8-Flash-Next return 404.
+ */
+export const YORK_LLM_V1_MODEL_ID = 'Qwen/Qwen4-35B-A3B-FP8';
 /** Slack model-picker value; the real gguf id is resolved when the user selects it. */
 export const YORK_LLM_SLACK_MODEL_ID = 'york-llm';
 export const YORK_LLM_SESSION_HEADER = 'X-York-Llm-Session-Id';
@@ -166,8 +171,14 @@ export function isYorkLlmChatCompletionUrl(
   }
 }
 
+/** Picker label. York LLM V1 always names the pinned Qwen4 model. */
 export function formatYorkLlmModelName(_id: string): string {
   return YORK_LLM_DISPLAY_NAME;
+}
+
+/** True when the id is the alias the shared York server accepts. */
+export function isYorkLlmV1ModelId(id: string | null | undefined): boolean {
+  return (id ?? '').trim().toLowerCase() === YORK_LLM_V1_MODEL_ID.toLowerCase();
 }
 
 export function extractYorkLlmContextWindow(modelPayload: unknown): number | undefined {

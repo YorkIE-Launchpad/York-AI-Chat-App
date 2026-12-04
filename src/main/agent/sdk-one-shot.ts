@@ -38,7 +38,9 @@ import {
 import { reportHubGovernanceUsageFromCompletion } from '../hub/hub-ai-governance';
 import {
   isYorkLlmBaseUrl,
+  isYorkLlmV1ModelId,
   resolveYorkLlmApiKey,
+  YORK_LLM_V1_MODEL_ID,
   YORK_LLM_ZERO_COST,
 } from '../../shared/york-llm-config';
 import { acquireYorkLlmSlot } from '../york-llm/york-llm-gate';
@@ -245,6 +247,9 @@ export async function runPiAiOneShot(
       baseUrl: autoRoute.baseUrl,
       apiKey: autoRoute.apiKey || config.apiKey,
     };
+  }
+  if (isYorkLlmBaseUrl(effectiveConfig.baseUrl) && !isYorkLlmV1ModelId(effectiveConfig.model)) {
+    effectiveConfig = { ...effectiveConfig, model: YORK_LLM_V1_MODEL_ID };
   }
 
   if (!isProviderAllowedInDivision(effectiveConfig.provider, options?.division)) {
@@ -565,6 +570,9 @@ async function runPiAiStreamInner(
       baseUrl: autoRoute.baseUrl,
       apiKey: autoRoute.apiKey || config.apiKey,
     };
+  }
+  if (isYorkLlmBaseUrl(effectiveConfig.baseUrl) && !isYorkLlmV1ModelId(effectiveConfig.model)) {
+    effectiveConfig = { ...effectiveConfig, model: YORK_LLM_V1_MODEL_ID };
   }
 
   if (!isProviderAllowedInDivision(effectiveConfig.provider, options?.division)) {

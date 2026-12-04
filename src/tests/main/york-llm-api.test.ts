@@ -31,8 +31,12 @@ describe('york-llm-api', () => {
           object: 'list',
           data: [
             {
-              id: '/Users/dhavalj/models/Qwen3.6-35B-A3B/Qwen3.6-35B-A3B-UD-IQ2_M.gguf',
+              id: 'Qwen/Qwen4-35B-A3B-FP8',
               meta: { n_ctx: 125184 },
+            },
+            {
+              id: '/Users/dhavalj/models/Qwen3.6-35B-A3B/Qwen3.6-35B-A3B-UD-IQ2_M.gguf',
+              meta: { n_ctx: 4096 },
             },
           ],
         }),
@@ -43,7 +47,7 @@ describe('york-llm-api', () => {
     const models = await listYorkLlmModels();
     expect(models).toEqual([
       {
-        id: '/Users/dhavalj/models/Qwen3.6-35B-A3B/Qwen3.6-35B-A3B-UD-IQ2_M.gguf',
+        id: 'Qwen/Qwen4-35B-A3B-FP8',
         name: 'York LLM V1',
         contextWindow: 125184,
       },
@@ -57,6 +61,32 @@ describe('york-llm-api', () => {
       })
     );
     expect(YORK_LLM_MODELS_TIMEOUT_MS).toBe(180_000);
+  });
+
+  it('offers York LLM V1 as the server alias even when older models are listed', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [{ id: 'Qwen3.8-Flash-Next' }, { id: 'Qwen/Qwen4-35B-A3B-FP8' }],
+        }),
+        { status: 200 }
+      )
+    );
+
+    const models = await listYorkLlmModels();
+    expect(models).toEqual([{ id: 'Qwen/Qwen4-35B-A3B-FP8', name: 'York LLM V1' }]);
+  });
+
+  it('still offers the pinned alias when the server list only has the retired model', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [{ id: 'Qwen3.8-Flash-Next' }] }), {
+        status: 200,
+      })
+    );
+
+    await expect(listYorkLlmModels()).resolves.toEqual([
+      { id: 'Qwen/Qwen4-35B-A3B-FP8', name: 'York LLM V1' },
+    ]);
   });
 
   it('returns undefined when /models times out so chat can continue', async () => {
@@ -80,45 +110,30 @@ describe('york-llm-api', () => {
       model: 'gpt-5.4',
     } as unknown as AppConfig;
 
-    it('reuses the active York model without listing', async () => {
+    it('uses the pinned alias instead of a retired York model', async () => {
       const config = {
         ...baseConfig,
         provider: 'ollama',
         baseUrl: 'http://llm.yorkdevs.link:2222/v1',
-        model: 'active-york.gguf',
+        model: 'Qwen3.8-Flash-Next',
       } as unknown as AppConfig;
 
       const resolved = await resolveYorkLlmOneShotConfig(config);
       expect(resolved).toMatchObject({
         provider: 'ollama',
         customProtocol: 'openai',
-        model: 'active-york.gguf',
+        model: 'Qwen/Qwen4-35B-A3B-FP8',
       });
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('falls back to the first listed York model when the active model is not York', async () => {
-      vi.mocked(global.fetch).mockResolvedValueOnce(
-        new Response(JSON.stringify({ data: [{ id: 'first.gguf' }, { id: 'second.gguf' }] }), {
-          status: 200,
-        })
-      );
-
+    it('uses the pinned alias when the active model is not York', async () => {
       const resolved = await resolveYorkLlmOneShotConfig(baseConfig);
       expect(resolved.provider).toBe('ollama');
-      expect(resolved.model).toBe('first.gguf');
+      expect(resolved.model).toBe('Qwen/Qwen4-35B-A3B-FP8');
       expect(resolved.baseUrl).toContain('llm.yorkdevs.link');
       expect(resolved.apiKey).not.toBe('sk-openai');
-    });
-
-    it('throws when York LLM lists no models', async () => {
-      vi.mocked(global.fetch)
-        .mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }))
-        .mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }));
-
-      await expect(resolveYorkLlmOneShotConfig(baseConfig)).rejects.toThrow(
-        'York LLM has no models available'
-      );
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 });

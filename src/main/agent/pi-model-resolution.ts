@@ -1,5 +1,6 @@
 import { getModel, type Api, type Model } from '@mariozechner/pi-ai';
 import { isBackendManagedProvider } from '../../shared/backend-config';
+import { isYorkLlmBaseUrl, isYorkLlmV1ModelId } from '../../shared/york-llm-config';
 import { isOfficialOpenAIBaseUrl } from '../config/auth-utils';
 
 const COMMON_FALLBACK_PROVIDERS = ['openai', 'anthropic', 'google'] as const;
@@ -259,6 +260,10 @@ export function resolveSyntheticPiModelFallback(
     (input.rawProvider === 'custom' ||
       (input.rawProvider === 'openai' && !!baseUrl && !isOfficialOpenAIBaseUrl(baseUrl))) &&
     input.routeProtocol === 'openai';
+  // York's alias is `Qwen/Qwen4-35B-A3B-FP8`. The slash is part of the id,
+  // not a provider prefix. Stripping it 404s as `Qwen4-35B-A3B-FP8`.
+  const preserveYorkModelId =
+    isYorkLlmBaseUrl(baseUrl) || isYorkLlmV1ModelId(modelString) || isYorkLlmV1ModelId(rawModel);
 
   const fallbackProvider =
     input.rawProvider === 'custom' || input.rawProvider === 'ollama'
@@ -266,8 +271,11 @@ export function resolveSyntheticPiModelFallback(
       : parsedProvider || input.rawProvider || input.routeProtocol || 'anthropic';
 
   return {
-    provider: preservesExplicitPrefixedId ? parsedProvider || fallbackProvider : fallbackProvider,
-    modelId: preservesExplicitPrefixedId ? modelString : strippedModelId,
+    provider:
+      preserveYorkModelId || !preservesExplicitPrefixedId
+        ? fallbackProvider
+        : parsedProvider || fallbackProvider,
+    modelId: preservesExplicitPrefixedId || preserveYorkModelId ? modelString : strippedModelId,
   };
 }
 

@@ -207,8 +207,10 @@ import { getYorkLlmModelContextWindow } from '../config/york-llm-api';
 import { acquireYorkLlmSlot, subscribeYorkLlmQueue } from '../york-llm/york-llm-gate';
 import {
   isYorkLlmBaseUrl,
+  isYorkLlmV1ModelId,
   resolveYorkLlmApiKey,
   resolveYorkLlmBaseUrl,
+  YORK_LLM_V1_MODEL_ID,
   YORK_LLM_PROMPT_TIMEOUT_MS,
   YORK_LLM_SDK_MAX_RETRIES,
   YORK_LLM_SESSION_HEADER,
@@ -2297,6 +2299,17 @@ ${hints.join('\n')}
             updates: { model: routedLabel },
           },
         });
+      }
+
+      if (isYorkLlmBaseUrl(runtimeConfig.baseUrl) && !isYorkLlmV1ModelId(modelString)) {
+        logCtx(
+          '[CoworkAgentRunner] Replacing retired York model',
+          modelString || '(empty)',
+          'with',
+          YORK_LLM_V1_MODEL_ID
+        );
+        modelString = YORK_LLM_V1_MODEL_ID;
+        runtimeConfig.model = YORK_LLM_V1_MODEL_ID;
       }
 
       // Provider must be set (York proxy gating is FE-owned).

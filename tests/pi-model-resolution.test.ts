@@ -77,6 +77,21 @@ describe('pi model resolution helpers', () => {
     });
   });
 
+  it('keeps the York LLM org prefix in the model id', () => {
+    const fallback = resolveSyntheticPiModelFallback({
+      rawModel: 'Qwen/Qwen4-35B-A3B-FP8',
+      resolvedModelString: 'Qwen/Qwen4-35B-A3B-FP8',
+      rawProvider: 'ollama',
+      routeProtocol: 'openai',
+      baseUrl: 'http://llm.yorkdevs.link:2222/v1',
+    });
+
+    expect(fallback).toEqual({
+      provider: 'openai',
+      modelId: 'Qwen/Qwen4-35B-A3B-FP8',
+    });
+  });
+
   it('maps ollama synthetic fallbacks onto the openai provider', () => {
     const fallback = resolveSyntheticPiModelFallback({
       rawModel: 'qwen3.5:0.8b',

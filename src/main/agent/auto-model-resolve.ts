@@ -24,7 +24,12 @@ import {
   filterModelsForDivision,
   type SessionDivisionFields,
 } from '../../shared/workspace-division';
-import { YORK_LLM_PROVIDER, yorkLlmSelectionPayload } from '../../shared/york-llm-config';
+import {
+  isYorkLlmV1ModelId,
+  YORK_LLM_PROVIDER,
+  YORK_LLM_V1_MODEL_ID,
+  yorkLlmSelectionPayload,
+} from '../../shared/york-llm-config';
 import { fetchBackendModels } from '../config/backend-client';
 import { listYorkLlmModels } from '../config/york-llm-api';
 import { log } from '../utils/logger';
@@ -83,11 +88,11 @@ async function resolveYorkLlmRoute(
   yorkLlmModelId?: string | null,
   reasonSuffix = 'york-llm'
 ): Promise<AutoResolveResult | null> {
-  let modelId = yorkLlmModelId?.trim() || '';
+  let modelId = isYorkLlmV1ModelId(yorkLlmModelId) ? YORK_LLM_V1_MODEL_ID : '';
   if (!modelId) {
     try {
-      const models = await listYorkLlmModels();
-      modelId = models[0]?.id?.trim() || '';
+      await listYorkLlmModels();
+      modelId = YORK_LLM_V1_MODEL_ID;
     } catch {
       return null;
     }

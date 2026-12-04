@@ -5,6 +5,7 @@ import {
   DEFAULT_YORK_LLM_MAX_CONCURRENT,
   extractYorkLlmContextWindow,
   formatYorkLlmModelName,
+  isYorkLlmV1ModelId,
   isYorkLlmBaseUrl,
   isYorkLlmChatCompletionUrl,
   isYorkLlmHost,
@@ -75,9 +76,14 @@ describe('york-llm-config', () => {
   });
 
   it('formats display name as York LLM V1', () => {
-    expect(
-      formatYorkLlmModelName('/Users/dhavalj/models/Qwen3.6-35B-A3B/Qwen3.6-35B-A3B-UD-IQ2_M.gguf')
-    ).toBe('York LLM V1');
+    expect(formatYorkLlmModelName('Qwen/Qwen4-35B-A3B-FP8')).toBe('York LLM V1');
+  });
+
+  it('recognizes only the server alias Qwen/Qwen4-35B-A3B-FP8 as York LLM V1', () => {
+    expect(isYorkLlmV1ModelId('Qwen/Qwen4-35B-A3B-FP8')).toBe(true);
+    expect(isYorkLlmV1ModelId('qwen/qwen4-35b-a3b-fp8')).toBe(true);
+    expect(isYorkLlmV1ModelId('Qwen3.8-Flash-Next')).toBe(false);
+    expect(isYorkLlmV1ModelId('/models/Qwen4-35B-A3B-Q4_K_M.gguf')).toBe(false);
   });
 
   it('extracts context window from model metadata', () => {

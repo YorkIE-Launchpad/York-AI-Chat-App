@@ -1,9 +1,11 @@
 import {
   extractYorkLlmContextWindow,
   formatYorkLlmModelName,
-  isYorkLlmBaseUrl,
+  isYorkLlmV1ModelId,
   resolveYorkLlmApiKey,
   resolveYorkLlmBaseUrl,
+  YORK_LLM_DISPLAY_NAME,
+  YORK_LLM_V1_MODEL_ID,
   yorkLlmSelectionPayload,
 } from '../../shared/york-llm-config';
 import type { ProviderModelInfo } from '../../renderer/types';
@@ -48,11 +50,13 @@ export async function listYorkLlmModels(options?: {
   const data = text ? JSON.parse(text) : {};
   const rows = Array.isArray(data?.data) ? data.data : [];
   const models: YorkLlmModelInfo[] = [];
+  const seenIds = new Set<string>();
   for (const item of rows) {
     if (!item || typeof item !== 'object') continue;
     const row = item as Record<string, unknown>;
     const id = typeof row.id === 'string' ? row.id.trim() : '';
-    if (!id) continue;
+    if (!id || seenIds.has(id)) continue;
+    seenIds.add(id);
     models.push({
       id,
       name: formatYorkLlmModelName(id),
@@ -63,6 +67,8 @@ export async function listYorkLlmModels(options?: {
     // Fallback to shared OpenAI-compatible parser if response shape differs slightly.
     const index = await fetchOllamaModelIndex({ baseUrl, apiKey });
     for (const model of index.models) {
+      if (seenIds.has(model.id)) continue;
+      seenIds.add(model.id);
       models.push({
         ...model,
         name: formatYorkLlmModelName(model.id),
@@ -70,11 +76,20 @@ export async function listYorkLlmModels(options?: {
     }
   }
 
+  const pinned = models.find((model) => isYorkLlmV1ModelId(model.id));
+  const offered: YorkLlmModelInfo[] = [
+    {
+      id: YORK_LLM_V1_MODEL_ID,
+      name: YORK_LLM_DISPLAY_NAME,
+      ...(pinned?.contextWindow ? { contextWindow: pinned.contextWindow } : {}),
+    },
+  ];
+
   modelsCache = {
     expiresAt: now + MODELS_CACHE_TTL_MS,
-    models,
+    models: offered,
   };
-  return models;
+  return offered;
 }
 
 export async function getYorkLlmModelContextWindow(modelId: string): Promise<number | undefined> {
@@ -93,15 +108,7 @@ export async function getYorkLlmModelContextWindow(modelId: string): Promise<num
  * regardless of the user's selected chat model.
  */
 export async function resolveYorkLlmOneShotConfig(config: AppConfig): Promise<AppConfig> {
-  let modelId = isYorkLlmBaseUrl(config.baseUrl) ? config.model?.trim() || '' : '';
-  if (!modelId) {
-    const models = await listYorkLlmModels();
-    modelId = models[0]?.id?.trim() || '';
-  }
-  if (!modelId) {
-    throw new Error('York LLM has no models available');
-  }
-  return { ...config, ...yorkLlmSelectionPayload(modelId) };
+  return { ...config, ...yorkLlmSelectionPayload(YORK_LLM_V1_MODEL_ID) };
 }
 
 export function resetYorkLlmModelsCacheForTests(): void {
