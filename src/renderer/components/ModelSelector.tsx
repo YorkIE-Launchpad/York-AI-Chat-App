@@ -29,12 +29,13 @@ import {
   yorkLlmDisplayName,
 } from '../hooks/useYorkLlmModels';
 import { needsConcreteYorkLlmModel, yorkLlmSelectionPayload } from '../../shared/york-llm-config';
-import {
-  appleLlmDisplayName,
-  appleLlmSelectionPayload,
-  isAppleLlmSelection,
-  useAppleLlmModels,
-} from '../hooks/useAppleLlmModels';
+// Apple Local LLM is commented out.
+// import {
+//   appleLlmDisplayName,
+//   appleLlmSelectionPayload,
+//   isAppleLlmSelection,
+//   useAppleLlmModels,
+// } from '../hooks/useAppleLlmModels';
 import { isGptImage25ModelId } from '../../shared/image-generation';
 import { useMenuPlacement } from '../hooks/useMenuPlacement';
 import { useIPC } from '../hooks/useIPC';
@@ -114,15 +115,16 @@ export function ModelSelector({
     isUnavailable: isYorkLlmUnavailable,
     loadModels: loadYorkLlmModels,
   } = useYorkLlmModels();
-  const {
-    models: appleLlmModels,
-    status: appleLlmStatus,
-    isLoading: isAppleLlmLoading,
-    isStarting: isAppleLlmStarting,
-    startError: appleLlmStartError,
-    loadModels: loadAppleLlmModels,
-    ensureServer: ensureAppleLlmServer,
-  } = useAppleLlmModels();
+  // Apple Local LLM is commented out.
+  // const {
+  //   models: appleLlmModels,
+  //   status: appleLlmStatus,
+  //   isLoading: isAppleLlmLoading,
+  //   isStarting: isAppleLlmStarting,
+  //   startError: appleLlmStartError,
+  //   loadModels: loadAppleLlmModels,
+  //   ensureServer: ensureAppleLlmServer,
+  // } = useAppleLlmModels();
 
   const hubUsage = useAppStore((state) => state.hubUsage);
   const activeBudgetSource = hubUsage?.activeSource ?? null;
@@ -186,7 +188,7 @@ export function ModelSelector({
     // Refresh catalog when opening in case backend keys changed.
     loadModels({ silent: true });
     loadYorkLlmModels(true);
-    loadAppleLlmModels(true);
+    // loadAppleLlmModels(true);
 
     const handlePointerDown = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
@@ -205,7 +207,7 @@ export function ModelSelector({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, loadModels, loadYorkLlmModels, loadAppleLlmModels]);
+  }, [isOpen, loadModels, loadYorkLlmModels]);
 
   const groupedModels = useMemo(() => {
     return chatCatalogModels.reduce<Record<BackendCloudProvider, BackendModelInfo[]>>(
@@ -242,16 +244,16 @@ export function ModelSelector({
     );
   }, [appConfig?.baseUrl, appConfig?.model, appConfig?.provider, yorkLlmModels]);
 
-  const selectedAppleLlmModel = useMemo(() => {
-    if (!appConfig?.model || isAutoModelId(appConfig.model)) return null;
-    if (!isAppleLlmSelection(appConfig.provider, appConfig.baseUrl, appConfig.model)) return null;
-    return (
-      appleLlmModels.find((model) => model.id === appConfig.model) ?? {
-        id: appConfig.model,
-        name: appleLlmDisplayName(appConfig.model),
-      }
-    );
-  }, [appConfig?.baseUrl, appConfig?.model, appConfig?.provider, appleLlmModels]);
+  // const selectedAppleLlmModel = useMemo(() => {
+  //   if (!appConfig?.model || isAutoModelId(appConfig.model)) return null;
+  //   if (!isAppleLlmSelection(appConfig.provider, appConfig.baseUrl, appConfig.model)) return null;
+  //   return (
+  //     appleLlmModels.find((model) => model.id === appConfig.model) ?? {
+  //       id: appConfig.model,
+  //       name: appleLlmDisplayName(appConfig.model),
+  //     }
+  //   );
+  // }, [appConfig?.baseUrl, appConfig?.model, appConfig?.provider, appleLlmModels]);
 
   const selectedModel = useMemo(() => {
     if (!appConfig?.model || isAutoModelId(appConfig.model)) return null;
@@ -298,17 +300,17 @@ export function ModelSelector({
     [saveConfig]
   );
 
-  const handleSelectAppleLlm = useCallback(
-    async (modelId: string) => {
-      void modelId;
-      // First selection starts `fm serve`; later turns re-ensure in the runner.
-      const started = await ensureAppleLlmServer();
-      if (!started) return;
-      await saveConfig(appleLlmSelectionPayload());
-      setIsOpen(false);
-    },
-    [ensureAppleLlmServer, saveConfig]
-  );
+  // const handleSelectAppleLlm = useCallback(
+  //   async (modelId: string) => {
+  //     void modelId;
+  //     // First selection starts `fm serve`; later turns re-ensure in the runner.
+  //     const started = await ensureAppleLlmServer();
+  //     if (!started) return;
+  //     await saveConfig(appleLlmSelectionPayload());
+  //     setIsOpen(false);
+  //   },
+  //   [ensureAppleLlmServer, saveConfig]
+  // );
 
   const handleSelectAuto = useCallback(async () => {
     await saveConfig({ model: AUTO_MODEL_ID });
@@ -365,19 +367,17 @@ export function ModelSelector({
     ? t('workspace.models.autoShort', 'Auto')
     : selectedModel
       ? shortModelName(selectedModel.name, selectedModel.id)
-      : selectedAppleLlmModel
-        ? appleLlmDisplayName(selectedAppleLlmModel.id, selectedAppleLlmModel.name)
-        : selectedYorkLlmModel
-          ? yorkLlmDisplayName(selectedYorkLlmModel.id, selectedYorkLlmModel.name)
-          : unresolvedYorkModel
-            ? yorkLlmDisplayName(unresolvedYorkModel.id, unresolvedYorkModel.name)
-            : isLoading || (needsConcreteYorkLlmModel(appConfig ?? {}) && isYorkLlmLoading)
-              ? 'Loading…'
-              : appConfig?.model &&
-                  !isBackendManagedProvider(appConfig.provider) &&
-                  !isAutoModelId(appConfig.model)
-                ? shortModelName(appConfig.model, appConfig.model)
-                : 'Select model';
+      : selectedYorkLlmModel
+        ? yorkLlmDisplayName(selectedYorkLlmModel.id, selectedYorkLlmModel.name)
+        : unresolvedYorkModel
+          ? yorkLlmDisplayName(unresolvedYorkModel.id, unresolvedYorkModel.name)
+          : isLoading || (needsConcreteYorkLlmModel(appConfig ?? {}) && isYorkLlmLoading)
+            ? 'Loading…'
+            : appConfig?.model &&
+                !isBackendManagedProvider(appConfig.provider) &&
+                !isAutoModelId(appConfig.model)
+              ? shortModelName(appConfig.model, appConfig.model)
+              : 'Select model';
 
   const triggerTitle = selectedAuto
     ? t('workspace.models.autoBlurb', 'Auto · York for everyday, frontier when hard')
@@ -553,6 +553,7 @@ export function ModelSelector({
               </div>
             )}
 
+            {/* Apple Local LLM is commented out.
             {appleLlmStatus?.reason !== 'unsupported-platform' &&
               appleLlmStatus?.reason !== 'fm-missing' && (
                 <div className="px-1.5 py-1">
@@ -624,6 +625,7 @@ export function ModelSelector({
                   </div>
                 </div>
               )}
+            */}
 
             {PROVIDER_ORDER.map((provider) => {
               const items = groupedModels[provider];
