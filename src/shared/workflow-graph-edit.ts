@@ -11,6 +11,8 @@ import type {
   WorkflowNodeType,
   WorkflowNotifyNode,
   WorkflowToolNode,
+  WorkflowTriggerKind,
+  WorkflowTriggerNode,
 } from './workflows';
 import {
   WORKFLOW_SCHEMA_VERSION,
@@ -54,6 +56,47 @@ function successors(graph: WorkflowGraph, fromId: string): string[] {
 
 function predecessors(graph: WorkflowGraph, toId: string): string[] {
   return graph.edges.filter((e) => e.to === toId).map((e) => e.from);
+}
+
+/** Change the trigger on an existing graph (schedule, channel, or manual). */
+export function patchWorkflowTrigger(
+  graph: WorkflowGraph,
+  patch: {
+    trigger?: WorkflowTriggerKind;
+    times?: string[];
+    weekdays?: number[];
+    channel?: string | null;
+    label?: string;
+  }
+): WorkflowGraph {
+  const g = cloneGraph(graph);
+  const idx = g.nodes.findIndex((n) => n.type === 'trigger');
+  if (idx < 0) throw new Error('Workflow has no trigger');
+  const node = g.nodes[idx];
+  if (node.type !== 'trigger') throw new Error('Workflow has no trigger');
+
+  const kind = patch.trigger ?? node.trigger;
+  const next: WorkflowTriggerNode = { ...node, trigger: kind };
+  if (patch.label !== undefined && patch.label.trim()) {
+    next.label = patch.label.trim();
+  }
+
+  if (kind === 'cron') {
+    next.cron = {
+      times: patch.times ?? node.cron?.times ?? [],
+      weekdays: patch.weekdays ?? node.cron?.weekdays ?? [1, 2, 3, 4, 5],
+    };
+    delete next.channel;
+  } else if (kind === 'channel') {
+    next.channel = (patch.channel ?? node.channel ?? '').trim();
+    delete next.cron;
+  } else {
+    delete next.cron;
+    delete next.channel;
+  }
+
+  g.nodes[idx] = next;
+  return g;
 }
 
 export function setNodePosition(
@@ -129,8 +172,7 @@ export function addNode(
       id: nextIdForPrefix(g.nodes, 'input'),
       type: 'input',
       label: options?.label?.trim() || 'Input',
-      prompt:
-        options?.prompt?.trim() || 'Provide the information needed to continue.',
+      prompt: options?.prompt?.trim() || 'Provide the information needed to continue.',
       fields:
         options?.fields && options.fields.length > 0
           ? options.fields
@@ -515,9 +557,7 @@ export function extractPriorAgentResults(
         };
         if (o.answers && typeof o.answers === 'object' && !Array.isArray(o.answers)) {
           const answers = o.answers as Record<string, string>;
-          const fields = Array.isArray(o.fields)
-            ? (o.fields as WorkflowInputField[])
-            : undefined;
+          const fields = Array.isArray(o.fields) ? (o.fields as WorkflowInputField[]) : undefined;
           const formatted = formatInputAnswersSummary(answers, fields);
           if (formatted) summary = formatted;
         } else if (typeof o.summary === 'string' && o.summary.trim()) {

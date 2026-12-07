@@ -240,6 +240,27 @@ export function WorkflowsWorkspace() {
   }, [refresh, loadWorkspaceOptions]);
 
   useEffect(() => {
+    if (!selectedId) return;
+    void window.electronAPI?.workflows?.focus(selectedId);
+  }, [selectedId]);
+
+  useEffect(() => {
+    const onChanged = window.electronAPI?.workflows?.onChanged;
+    if (!onChanged) return;
+    return onChanged((event) => {
+      if (event.deleted && event.id === selectedId) {
+        setSelectedId(null);
+        setDraftGraph(null);
+        setGraphDirty(false);
+        setStatus('Workflow deleted.');
+      } else if (event.id === selectedId && graphDirty) {
+        setStatus('This automation was updated in chat. Discard local graph edits to see it.');
+      }
+      void refresh();
+    });
+  }, [graphDirty, refresh, selectedId]);
+
+  useEffect(() => {
     void refreshRuns();
     setSelectedRunId(null);
   }, [refreshRuns]);
@@ -290,6 +311,33 @@ export function WorkflowsWorkspace() {
     setGraphDirty(false);
     setDraftGraph(null);
     setSelectedId(id);
+  };
+
+  const reviseSelected = async () => {
+    if (!selected || !proposeText.trim()) return;
+    if (graphDirty) {
+      const ok = window.confirm('Discard unsaved graph changes and update this automation?');
+      if (!ok) return;
+    }
+    setBusy(true);
+    try {
+      const updated = await window.electronAPI.workflows.revise(selected.id, proposeText.trim());
+      setGraphDirty(false);
+      setDraftGraph(null);
+      setSelectedId(updated.id);
+      setProposeText('');
+      const nodeKinds = updated.graph.nodes.map((n) =>
+        n.type === 'trigger' ? `trigger:${n.trigger}` : n.type
+      );
+      setStatus(
+        `Updated · ${updated.name} · ${nodeKinds.join(' → ')}. Same workflow, graph replaced from your note.`
+      );
+      await refresh();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const propose = async () => {
@@ -393,6 +441,7 @@ export function WorkflowsWorkspace() {
     setBusy(true);
     try {
       await window.electronAPI.workflows.delete(selected.id);
+      void window.electronAPI.workflows.focus(null);
       setSelectedId(null);
       setDraftGraph(null);
       setGraphDirty(false);
@@ -471,10 +520,15 @@ export function WorkflowsWorkspace() {
               <Sparkles className="h-4 w-4" />
             </span>
             <div>
-              <p className="text-sm font-semibold tracking-tight">Propose an automation</p>
+              <p className="text-sm font-semibold tracking-tight">
+                {selected
+                  ? 'Update this automation, or propose a new one'
+                  : 'Propose an automation'}
+              </p>
               <p className="text-[11px] leading-4 text-text-muted">
-                Drafts inherit your current workspace. Example: every weekday at 9am, brief me on
-                Hub leave and calendar.
+                {selected
+                  ? `Update revises “${selected.name}” in place. Chat can change this same automation too. Propose still creates a new draft.`
+                  : 'Drafts inherit your current workspace. Example: every weekday at 9am, brief me on Hub leave and calendar.'}
               </p>
             </div>
           </div>
@@ -483,26 +537,60 @@ export function WorkflowsWorkspace() {
               value={proposeText}
               onChange={(e) => setProposeText(e.target.value)}
               rows={2}
-              placeholder="Describe what to automate…"
+              placeholder={
+                selected
+                  ? 'Describe the change, or a new automation…'
+                  : 'Describe what to automate…'
+              }
               className="min-h-[3.25rem] flex-1 resize-y rounded-xl border border-border bg-background/90 px-3.5 py-2.5 text-sm leading-5 text-text-primary shadow-soft placeholder:text-text-muted focus:border-accent/50 focus:outline-none focus:ring-2 focus:ring-accent/20"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                   e.preventDefault();
-                  void propose();
+                  if (selected) void reviseSelected();
+                  else void propose();
                 }
               }}
             />
-            <button
-              type="button"
-              disabled={busy || !proposeText.trim()}
-              onClick={() => void propose()}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-soft transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[7.5rem]"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-              Propose
-            </button>
+            <div className="flex shrink-0 gap-2 sm:flex-col">
+              {selected ? (
+                <button
+                  type="button"
+                  disabled={busy || !proposeText.trim()}
+                  onClick={() => void reviseSelected()}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-soft transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[7.5rem]"
+                >
+                  {busy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" />
+                  )}
+                  Update
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled={busy || !proposeText.trim()}
+                onClick={() => void propose()}
+                className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-soft transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[7.5rem] ${
+                  selected
+                    ? 'border border-border bg-background text-text-primary hover:bg-surface-hover'
+                    : 'bg-accent text-white hover:opacity-95'
+                }`}
+              >
+                {busy && !selected ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="h-4 w-4" />
+                )}
+                Propose
+              </button>
+            </div>
           </div>
-          <p className="text-[11px] text-text-muted">⌘/Ctrl + Enter to propose</p>
+          <p className="text-[11px] text-text-muted">
+            {selected
+              ? '⌘/Ctrl + Enter updates the open automation. Propose creates a separate draft. In chat, ask to change this workflow and the AI updates it.'
+              : '⌘/Ctrl + Enter to propose'}
+          </p>
         </div>
       </div>
 

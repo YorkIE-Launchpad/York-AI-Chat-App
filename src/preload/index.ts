@@ -1076,6 +1076,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     delete: (id: string) => ipcRenderer.invoke('workflows.delete', id),
     propose: (description: string, binding?: unknown) =>
       ipcRenderer.invoke('workflows.propose', description, binding),
+    focus: (id: string | null) => ipcRenderer.invoke('workflows.focus', id),
+    revise: (id: string, instruction: string) =>
+      ipcRenderer.invoke('workflows.revise', id, instruction),
     run: (id: string) => ipcRenderer.invoke('workflows.run', id),
     listRuns: (workflowId: string, limit?: number) =>
       ipcRenderer.invoke('workflows.listRuns', workflowId, limit),
@@ -1104,6 +1107,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ) => callback(payload);
       ipcRenderer.on('workflows:input-request', listener);
       return () => ipcRenderer.removeListener('workflows:input-request', listener);
+    },
+    onChanged: (callback: (event: { id: string; deleted?: boolean }) => void): (() => void) => {
+      const listener = (
+        _event: Electron.IpcRendererEvent,
+        payload: { id: string; deleted?: boolean }
+      ) => callback(payload);
+      ipcRenderer.on('workflows:changed', listener);
+      return () => ipcRenderer.removeListener('workflows:changed', listener);
     },
   },
 
@@ -2161,6 +2172,11 @@ declare global {
           description: string,
           binding?: unknown
         ) => Promise<import('../shared/workflows').WorkflowDefinition>;
+        focus: (id: string | null) => Promise<{ id: string | null }>;
+        revise: (
+          id: string,
+          instruction: string
+        ) => Promise<import('../shared/workflows').WorkflowDefinition>;
         run: (id: string) => Promise<{ runId: string; status: string }>;
         listRuns: (
           workflowId: string,
@@ -2182,6 +2198,7 @@ declare global {
         onInputRequest: (
           callback: (event: import('../shared/workflows').WorkflowInputRequestEvent) => void
         ) => () => void;
+        onChanged: (callback: (event: { id: string; deleted?: boolean }) => void) => () => void;
       };
       meetings: {
         getOverview: () => Promise<MeetingOverview>;

@@ -622,6 +622,13 @@ function wireWikiAndOrchestration(db: ReturnType<typeof initDatabase>): void {
   summaryTreeService = new SummaryTreeService(db);
   checkpointService = new CheckpointService(db);
   workflowService = new WorkflowService(db, checkpointService);
+  workflowService.setChangeListener((event) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send('workflows:changed', event);
+      }
+    }
+  });
   bindSubagentCheckpointService(checkpointService);
   loopService = new LoopService(db);
   brainstormService = new BrainstormService(
@@ -7312,6 +7319,18 @@ ipcMain.handle('checkpoints.cancel', (_event, id: string) => {
 ipcMain.handle('workflows.list', () => {
   if (!workflowService) throw new Error('Workflow service not initialized');
   return workflowService.list();
+});
+ipcMain.handle('workflows.focus', (_event, id: string | null) => {
+  if (!workflowService) throw new Error('Workflow service not initialized');
+  const workflow = workflowService.setFocusedWorkflowId(id || null);
+  return { id: workflow?.id ?? null };
+});
+ipcMain.handle('workflows.revise', async (_event, id: string, instruction: string) => {
+  if (!workflowService) throw new Error('Workflow service not initialized');
+  const text = typeof instruction === 'string' ? instruction.trim() : '';
+  if (text.length < 3) throw new Error('Describe the change in a few words.');
+  const result = await workflowService.revise({ workflowId: id, instruction: text });
+  return result.workflow;
 });
 ipcMain.handle('workflows.get', (_event, id: string) => {
   if (!workflowService) throw new Error('Workflow service not initialized');

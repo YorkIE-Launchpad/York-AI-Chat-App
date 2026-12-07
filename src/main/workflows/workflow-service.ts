@@ -11,6 +11,8 @@ import type {
   WorkflowGraph,
   WorkflowNode,
   WorkflowRunSummary,
+  WorkflowStatus,
+  WorkflowTriggerKind,
 } from '../../shared/workflows';
 import {
   buildWorkflowTitle,
@@ -18,6 +20,7 @@ import {
   defaultWorkflowInputFields,
   normalizeWorkflowBinding,
 } from '../../shared/workflows';
+import { patchWorkflowTrigger, updateNodeFields } from '../../shared/workflow-graph-edit';
 import {
   buildWorkflowFromDescriptionAsync,
   buildWorkflowFromGraphInput,
@@ -41,13 +44,55 @@ export interface WorkflowScheduleBridge {
   /** Disable/delete schedule when workflow disabled or deleted. */
   removeSchedule: (taskId: string) => Promise<void>;
   /** Remove all schedule arms for a workflow (by known task id and/or prompt marker). */
-  removeSchedulesForWorkflow: (
-    workflowId: string,
-    knownTaskId?: string | null
-  ) => Promise<void>;
+  removeSchedulesForWorkflow: (workflowId: string, knownTaskId?: string | null) => Promise<void>;
 }
 
 export type WorkflowTitleResolver = (description: string) => Promise<string | null>;
+
+/** Fired after a workflow is created, updated, or deleted so the Automations panel can refresh. */
+export interface WorkflowChangeEvent {
+  id: string;
+  deleted?: boolean;
+}
+
+/** Surgical edit of one node while revising an existing workflow. */
+export interface WorkflowNodeRevision {
+  nodeId: string;
+  label?: string;
+  prompt?: string;
+  message?: string;
+  toolName?: string;
+  model?: string | null;
+  provider?: string | null;
+  trigger?: WorkflowTriggerKind;
+  times?: string[];
+  weekdays?: number[];
+  channel?: string | null;
+}
+
+export interface WorkflowTriggerRevision {
+  trigger?: WorkflowTriggerKind;
+  times?: string[];
+  weekdays?: number[];
+  channel?: string | null;
+  label?: string;
+}
+
+/** In-place revision of an existing automation. Never creates a second workflow. */
+export interface WorkflowRevisionInput {
+  workflowId?: string | null;
+  name?: string;
+  description?: string;
+  /** Natural-language change. Rebuilds the graph when no graph or node patches are given. */
+  instruction?: string;
+  graph?: WorkflowGraph;
+  /** When replacing `graph`, inject an approval gate only if this is true. */
+  requireApproval?: boolean;
+  status?: WorkflowStatus;
+  binding?: Partial<WorkflowBinding> | null;
+  nodePatches?: WorkflowNodeRevision[];
+  trigger?: WorkflowTriggerRevision;
+}
 
 function applyBindingToInput(
   input: WorkflowDefinitionInput,
@@ -70,11 +115,28 @@ function applyBindingToInput(
   };
 }
 
+function summarizeGraph(graph: WorkflowGraph): string[] {
+  return graph.nodes.map((n) => {
+    if (n.type === 'trigger') {
+      return `Trigger: ${n.trigger}${n.cron?.times ? ` @ ${n.cron.times.join(',')}` : ''}`;
+    }
+    if (n.type === 'agent') return `Agent: ${n.label}`;
+    if (n.type === 'tool') return `Tool: ${n.toolName}`;
+    if (n.type === 'approval') return 'Approval: gate';
+    if (n.type === 'input') return `Input: ${n.label}`;
+    if (n.type === 'notify') return `Notify: ${n.channel || 'local'}`;
+    return n.id;
+  });
+}
+
 export class WorkflowService {
   private readonly store: WorkflowStore;
   private executor: WorkflowExecutor | null = null;
   private scheduleBridge: WorkflowScheduleBridge | null = null;
   private titleResolver: WorkflowTitleResolver | null = null;
+  /** Workflow the Automations panel has open, or the last one authored in chat. */
+  private focusedId: string | null = null;
+  private changeListener: ((event: WorkflowChangeEvent) => void) | null = null;
 
   constructor(
     db: DatabaseInstance,
@@ -93,6 +155,35 @@ export class WorkflowService {
 
   setTitleResolver(resolver: WorkflowTitleResolver | null): void {
     this.titleResolver = resolver;
+  }
+
+  setChangeListener(listener: ((event: WorkflowChangeEvent) => void) | null): void {
+    this.changeListener = listener;
+  }
+
+  /** Remember which automation chat should update when the user says "this workflow". */
+  setFocusedWorkflowId(id: string | null): WorkflowDefinition | null {
+    if (!id) {
+      this.focusedId = null;
+      return null;
+    }
+    const existing = this.store.get(id);
+    if (!existing) {
+      this.focusedId = null;
+      return null;
+    }
+    this.focusedId = existing.id;
+    return existing;
+  }
+
+  getFocusedWorkflow(): WorkflowDefinition | null {
+    if (!this.focusedId) return null;
+    const existing = this.store.get(this.focusedId);
+    if (!existing) {
+      this.focusedId = null;
+      return null;
+    }
+    return existing;
   }
 
   listRuns(workflowId: string, limit = 40): CheckpointRun[] {
@@ -137,6 +228,8 @@ export class WorkflowService {
         logWarn('[Workflow] Failed to sync schedule on create', err);
       });
     }
+    this.focusedId = created.id;
+    this.notifyChanged({ id: created.id });
     return created;
   }
 
@@ -160,6 +253,7 @@ export class WorkflowService {
         logWarn('[Workflow] Failed to sync schedule', err);
       });
     }
+    this.notifyChanged({ id: next.id });
     return next;
   }
 
@@ -172,7 +266,12 @@ export class WorkflowService {
         logWarn('[Workflow] Failed to remove schedules on delete', err);
       }
     }
-    return this.store.delete(id);
+    const deleted = this.store.delete(id);
+    if (deleted) {
+      if (this.focusedId === id) this.focusedId = null;
+      this.notifyChanged({ id, deleted: true });
+    }
+    return deleted;
   }
 
   /**
@@ -190,6 +289,7 @@ export class WorkflowService {
     const existing = this.findDuplicateDraft(raw);
     if (existing) {
       log(`[Workflow] Reusing draft ${existing.id} for identical description`);
+      this.focusedId = existing.id;
       return { workflow: existing, reused: true };
     }
     const built = await buildWorkflowFromDescriptionAsync(raw);
@@ -216,6 +316,8 @@ export class WorkflowService {
         built.warnings.length ? ` | warnings: ${built.warnings.join('; ')}` : ''
       } | space=${draft.division}`
     );
+    this.focusedId = draft.id;
+    this.notifyChanged({ id: draft.id });
     return { workflow: draft, reused: false };
   }
 
@@ -234,6 +336,7 @@ export class WorkflowService {
     const existing = this.findDuplicateDraft(key, built.input.name);
     if (existing) {
       log(`[Workflow] Reusing graph draft ${existing.id}`);
+      this.focusedId = existing.id;
       return {
         workflow: existing,
         summary: built.summary,
@@ -251,6 +354,8 @@ export class WorkflowService {
       )
     );
     log(`[Workflow] Proposed graph draft ${workflow.id}: ${workflow.name}`);
+    this.focusedId = workflow.id;
+    this.notifyChanged({ id: workflow.id });
     return {
       workflow,
       summary: built.summary,
@@ -259,10 +364,109 @@ export class WorkflowService {
     };
   }
 
-  private findDuplicateDraft(
-    description: string,
-    name?: string
-  ): WorkflowDefinition | null {
+  /**
+   * Revise an existing automation in place. Uses workflowId, or the focused
+   * (currently open) workflow when omitted. Does not create a new draft.
+   */
+  async revise(input: WorkflowRevisionInput): Promise<{
+    workflow: WorkflowDefinition;
+    summary: string[];
+  }> {
+    const id = (input.workflowId || this.focusedId || '').trim();
+    if (!id) {
+      throw new Error(
+        'No current automation. Open one in Automations, or pass workflow_id from workflow_list.'
+      );
+    }
+    const existing = this.store.get(id);
+    if (!existing) throw new Error(`Workflow not found: ${id}`);
+
+    const instruction = input.instruction?.trim() || '';
+    const hasGraph = Boolean(input.graph?.nodes && input.graph?.edges);
+    const hasPatches = Boolean(input.nodePatches?.length || input.trigger);
+
+    let graph = existing.graph;
+    let summary = summarizeGraph(existing.graph);
+    let description = input.description?.trim();
+    let graphChanged = false;
+
+    if (hasGraph && input.graph) {
+      const built = buildWorkflowFromGraphInput({
+        name: input.name?.trim() || existing.name,
+        description: description || instruction || existing.description,
+        graph: input.graph,
+        requireApproval: input.requireApproval === true,
+      });
+      graph = built.input.graph;
+      summary = built.summary;
+      if (!description) description = built.input.description;
+      graphChanged = true;
+    } else if (instruction && !hasPatches) {
+      const combined = [existing.description, `Update: ${instruction}`]
+        .filter(Boolean)
+        .join('\n\n');
+      const built = await buildWorkflowFromDescriptionAsync(combined);
+      graph = built.input.graph;
+      summary = built.summary;
+      if (!description) description = combined;
+      graphChanged = true;
+    } else if (hasPatches) {
+      if (input.trigger) {
+        graph = patchWorkflowTrigger(graph, input.trigger);
+      }
+      for (const patch of input.nodePatches || []) {
+        const node = graph.nodes.find((n) => n.id === patch.nodeId);
+        if (!node) throw new Error(`Node not found: ${patch.nodeId}`);
+        if (
+          node.type === 'trigger' &&
+          (patch.trigger || patch.times || patch.weekdays || patch.channel !== undefined)
+        ) {
+          graph = patchWorkflowTrigger(graph, {
+            trigger: patch.trigger,
+            times: patch.times,
+            weekdays: patch.weekdays,
+            channel: patch.channel,
+            label: patch.label,
+          });
+        }
+        graph = updateNodeFields(graph, patch.nodeId, {
+          label: patch.label,
+          prompt: patch.prompt,
+          message: patch.message,
+          toolName: patch.toolName,
+          model: patch.model,
+          provider: patch.provider,
+        });
+      }
+      if (instruction && !description) {
+        description = [existing.description, instruction].filter(Boolean).join('\n\n');
+      }
+      summary = summarizeGraph(graph);
+      graphChanged = true;
+    }
+
+    const updated = this.update(id, {
+      ...(graphChanged ? { graph } : {}),
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.binding || {}),
+    });
+    if (!updated) throw new Error('Workflow update failed');
+    this.focusedId = updated.id;
+    log(`[Workflow] Revised ${updated.id}: ${updated.name} | ${summary.join(' · ')}`);
+    return { workflow: updated, summary };
+  }
+
+  private notifyChanged(event: WorkflowChangeEvent): void {
+    try {
+      this.changeListener?.(event);
+    } catch (err) {
+      logWarn('[Workflow] Change listener failed', err);
+    }
+  }
+
+  private findDuplicateDraft(description: string, name?: string): WorkflowDefinition | null {
     const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
     const wantDesc = norm(description);
     const wantName = name ? norm(name) : '';

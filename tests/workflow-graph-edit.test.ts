@@ -7,6 +7,7 @@ import {
   sessionIdsFromWorkflowRun,
   updateNodeFields,
   addNode,
+  patchWorkflowTrigger,
 } from '../src/shared/workflow-graph-edit';
 import {
   WORKFLOW_SCHEMA_VERSION,
@@ -259,5 +260,21 @@ describe('workflow-graph-edit', () => {
     const composed = composeAgentStepPrompt('Do the update', prior);
     expect(composed).toContain('Project: York Hub');
     expect(composed).toContain('Updated allocations.');
+  });
+
+  it('patches a manual trigger into a cron schedule without replacing other nodes', () => {
+    const next = patchWorkflowTrigger(linearGraph(), {
+      trigger: 'cron',
+      times: ['10:00'],
+      weekdays: [1, 2, 3, 4, 5],
+      label: 'Weekdays at 10:00',
+    });
+    const trigger = next.nodes.find((n) => n.type === 'trigger');
+    expect(trigger && trigger.type === 'trigger' && trigger.trigger).toBe('cron');
+    if (trigger && trigger.type === 'trigger') {
+      expect(trigger.cron?.times).toEqual(['10:00']);
+      expect(trigger.id).toBe('trigger_1');
+    }
+    expect(next.nodes.map((n) => n.id)).toEqual(['trigger_1', 'agent_1', 'agent_2']);
   });
 });
