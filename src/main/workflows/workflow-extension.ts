@@ -82,7 +82,7 @@ export function formatFocusedWorkflowPrompt(workflow: WorkflowDefinition): strin
       if (n.type === 'approval') return `- ${n.id} approval "${clip(n.message, 80)}"`;
       if (n.type === 'input') return `- ${n.id} input "${clip(n.prompt, 80)}"`;
       if (n.type === 'notify') return `- ${n.id} notify "${clip(n.message, 80)}"`;
-      return `- ${n.id}`;
+      return '- step';
     })
     .join('\n');
   const edges = workflow.graph.edges.map((e) => `${e.from}→${e.to}`).join(', ');

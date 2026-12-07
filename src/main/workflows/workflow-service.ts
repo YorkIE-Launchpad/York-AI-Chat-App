@@ -125,7 +125,7 @@ function summarizeGraph(graph: WorkflowGraph): string[] {
     if (n.type === 'approval') return 'Approval: gate';
     if (n.type === 'input') return `Input: ${n.label}`;
     if (n.type === 'notify') return `Notify: ${n.channel || 'local'}`;
-    return n.id;
+    return 'step';
   });
 }
 
