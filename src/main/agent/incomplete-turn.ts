@@ -238,7 +238,7 @@ export function buildIncompleteTurnSteerMessage(
       '[Incomplete turn · Continue] The user asked for LaunchPad delivery (implement/preview/release) ' +
       'but you ended with chat-only text and no tools.\n' +
       '**Immediately use LaunchPad MCP tools** (via mcp_call_tool in meta mode, or direct tools when flat). ' +
-      'Follow the rnd-launchpad-mcp-sdlc skill: default implement target is platform; use start_scope_implement / start_preview as appropriate. ' +
+      'Follow the rnd-launchpad-mcp-sdlc skill: for a new feature or flow change, sense the existing product, persist a closed user journey (add_discovery_note plus stories/scope whose acceptance carries every step: screen, action, result, next), and only then start_scope_implement with target platform. Do not jump straight to implement on a one-line story. In-flight jobs: poll. Use start_preview after a UI implement. ' +
       'Do **not** refuse because a local implementation workspace is missing — that work runs on platform via MCP, not local files.'
     );
   }

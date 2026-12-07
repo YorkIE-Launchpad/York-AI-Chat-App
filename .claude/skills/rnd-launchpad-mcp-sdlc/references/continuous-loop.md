@@ -176,23 +176,40 @@ get_client_details → enrich/scrape if empty → add_discovery_note (goal paste
 → generate_discovery_summary → generate_prd (if missing) → PHASE plan
 ```
 
-### 4.2 Plan — backlog + one active release + scope
+### 4.2 Plan — closed journey + backlog + one active release + scope
 
-**Enter when:** Discover handoff or mid-product feature request.
+**Enter when:** Discover handoff, mid-product feature request, or the journey gate is not closed.
 
-**Loop:**
+**Sense the existing product before writing stories** (do not invent neighboring behavior):
 
-1. `get_backlog_suggestions` → `apply_backlog_suggestion` / create epic+stories.
-2. `list_releases` — if none active: `create_release` or `activate_release` + **reason**.
-3. Prefer **one** active; leave others draft/locked/skip.
-4. `set_release_scope` with stories/items (max 500, structured).
-5. Optional: `get_release_feature_suggestions`, `release_suggestion_repo_scan`.
+1. `get_project`, discovery summary / PRD if present, current backlog and release scope.
+2. Preview routes when a revision already exists.
+3. `get_project_memory` when available (preferences, IA, conventions).
 
-**Exit to Build when:** active exists and (scope non-empty OR seed+agent work without formal stories per goal).
+**Journey brief** (required for a new feature or a flow change). Every step has a screen, an action, a result, and a next step:
+
+- Who starts it, and from which existing screen or entry.
+- Happy path a person can finish.
+- Empty, error, permission, cancel, and success outcomes.
+- How it joins neighboring features (navigation, shared data, state that must stay consistent).
+- Explicit out-of-scope.
+
+If two steps contradict or a step has no destination, stay in Plan. Fill the gap from product context, or one AskUserQuestion. Do not exit to Build.
+
+**Persist, then scope:**
+
+1. `add_discovery_note` with the brief.
+2. `get_backlog_suggestions` → `apply_backlog_suggestion` / create epic+stories. Acceptance text repeats the same steps — not a one-line title.
+3. `list_releases` — if none active: `create_release` or `activate_release` + **reason**.
+4. Prefer **one** active; leave others draft/locked/skip.
+5. `set_release_scope` with stories/items that carry the journey (max 500, structured).
+6. Optional: `get_release_feature_suggestions`, `release_suggestion_repo_scan` — reject suggestions that are partial screens or that fight the brief.
+
+**Exit to Build when:** the journey gate has passed, an active release exists, and scope stories together finish that journey (entry through outcome). Seed-only or agent work still needs the journey inside `promptText` when the work is a new feature.
 
 ### 4.3 Build — seed → implement → preview → migrate → optional backend/cloud
 
-**Always gate:** active release + revision (seed if empty).
+**Always gate:** journey gate passed for a new feature or flow change; active release + revision (seed if empty). A partial screen is not implementable. Bugfixes of already-specified behavior name the journey step and must not leave a dead end.
 
 #### Frontend path (default)
 
@@ -292,10 +309,10 @@ NEXT_ACTION: seed_next_cycle | implement_scope | plan_backlog | cloud_deploy_or_
 
 For goals like “keep shipping improvements”:
 
-1. Maintain a **working backlog** (suggestions + goal-derived stories).
-2. Each cycle: slice of stories on active → implement → light QA → lock → seed.
-3. Prefer small sequential increments over giant batch all-in-one unless asked.
-4. Cap work per cycle (e.g. 1–5 stories) for safer locks.
+1. Maintain a **working backlog** (suggestions + goal-derived stories). Each feature-shaped item is a closed journey before it is scheduled.
+2. Each cycle: one closed journey on active → implement → QA walks that journey → lock → seed.
+3. Prefer one closed journey per cycle over a giant batch, and over a partial screen.
+4. Cap work per cycle (e.g. 1–5 stories that together finish that journey) for safer locks.
 5. After seed, pick next unfinished scope; if scope empty, generate suggestions
    then apply before idling.
 6. Idle only if: no suggestions, no open feedback, goal says “stop when clean”,

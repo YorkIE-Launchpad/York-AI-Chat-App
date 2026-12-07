@@ -29,7 +29,7 @@ Load `rnd-launchpad-mcp-sdlc` for release loop / Build / Validate.
 **Code edits & deploy:** never patch product source or deploy from the GrowthOS
 workspace — only via LaunchPad MCP (implement / feedback AI fix / migrate /
 `get_deploy_map` → deploy/CI). Never deploy via AWS/CLI/kubectl/Vercel/Bash.
-**Implement asks:** AskUserQuestion first for ambiguous requirements — do not assume.
+**Implement asks:** close the journey gate in `rnd-launchpad-mcp-sdlc` before a new feature or flow change (entry through outcome, joined to neighboring features). AskUserQuestion only for forks that journey cannot resolve — do not assume. Narrow bugfixes stay narrow.
 
 | Tools (primary)                                                            | Join keys out           | Typical next                |
 | -------------------------------------------------------------------------- | ----------------------- | --------------------------- |

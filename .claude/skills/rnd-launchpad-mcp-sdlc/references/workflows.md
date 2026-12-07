@@ -78,19 +78,25 @@ while goal_not_complete:
 
 #### P — Plan cycle
 
-1. `get_backlog_suggestions` → `apply_backlog_suggestion` and/or `create_epic` + `create_story`
-2. Ensure one active:
+1. Sense existing product (`get_project`, discovery/PRD, backlog, preview routes if a revision exists, `get_project_memory`).
+2. For a new feature or flow change, write the closed journey (who, entry, happy path, empty/error/permission/cancel/success, neighbor joins, out-of-scope). Every step: screen, action, result, next. If a step has no destination or contradicts a neighbor, stay here.
+3. `add_discovery_note` with that brief.
+4. `get_backlog_suggestions` → `apply_backlog_suggestion` and/or `create_epic` + `create_story`. Acceptance text repeats the journey steps.
+5. Ensure one active:
    - `create_release` with `startDate` + `releaseDate`, or
    - `activate_release` with **`reason`**
-3. `set_release_scope` with items
-4. Exit → Build
+6. `set_release_scope` with items that carry the journey
+7. Exit → Build only when those stories together finish the journey
 
 #### B — Build cycle (platform default)
 
-1. **New user implement/fix/build ask:** AskUserQuestion first for any missing or
-   ambiguous product/UX/acceptance details — **do not assume**. Prefer a **small
-   clarified slice** over a giant ambiguous batch. Skip AskUserQuestion only when
-   the ask is fully specified or you are resuming/polling an in-flight job.
+1. **New feature or flow change:** do not start until the journey gate has passed
+   (brief persisted, stories carry every step). AskUserQuestion only for a product
+   fork the journey cannot resolve — **do not assume**. Implement the **smallest
+   closed journey**, not a partial screen. Skip the gate only for a narrow bugfix
+   of already-specified behavior (name the journey step; do not leave a dead end),
+   a fully specified closed journey, or resume/poll of an in-flight job. Explicit
+   “just build it” still wins after a one-line risk note that the journey was not closed.
 2. Seed if empty (`baseline_copy`)
 3. `start_scope_implement`:
    ```json
@@ -115,9 +121,10 @@ while goal_not_complete:
 #### V — Validate cycle
 
 1. Website QA Chat ([qa-chat.md](qa-chat.md)) or Mac `generate_qa_tests` / `run_qa_tests`
-2. Failures → `create_feedback` / `move_qa_report_to_feedback` (new UUID for new bugs)
-3. Feedback path §3
-4. Rewind to Build until green or residual accepted
+2. For a feature, the QA prompt walks the **closed journey**: happy path, one empty or error path, and one handoff to an adjacent feature. A single new control is not enough.
+3. Failures → `create_feedback` / `move_qa_report_to_feedback` (new UUID for new bugs). Name the journey step; do not leave a dead end.
+4. Feedback path §3
+5. Rewind to Build until green or residual accepted
 
 #### S — Ship cycle
 
@@ -143,7 +150,7 @@ Loop steps 3–4. Signals: active with zero versions / “awaiting first revisio
 start_first_revision_from_prompt({
   "projectId": <id>,
   "releaseId": <activeReleaseId>,
-  "promptText": "Build the first revision: <product summary from discovery/PRD>"
+  "promptText": "Build the first revision from this closed journey: <who, entry, steps with screen/action/result/next, empty/error/success, neighbor joins, out-of-scope>"
 })
 ```
 
@@ -159,23 +166,24 @@ publishes a minimal Vite React app as R1 synchronously.
 ### Plan
 
 1. Preflight (`get_me`, `list_projects`, `list_releases`, `list_versions`)
-2. Optional Discover/PRD
-3. `create_epic` / `create_story`
-4. Ensure one active (`create_release` or `activate_release` + reason)
-5. If no revisions → seed `baseline_copy`
-6. `set_release_scope` with `items`
+2. Sense existing product (project, discovery/PRD, backlog, preview routes, project memory). Optional Discover if the journey cannot be written truthfully.
+3. Closed journey brief → `add_discovery_note`. Do not continue if a step has no destination or fights a neighboring feature.
+4. `create_epic` / `create_story` with acceptance text that repeats those steps
+5. Ensure one active (`create_release` or `activate_release` + reason)
+6. If no revisions → seed `baseline_copy`
+7. `set_release_scope` with `items` that carry the journey
 
 ### Build
 
-7. `start_scope_implement` with `execution: "sequential"`, `target: "platform"` → poll
-8. `list_versions` → expect new `Rn`
-9. `start_preview` → poll ready → `get_preview_snapshot` for the routes the stories touched → show the images
+8. `start_scope_implement` with `execution: "sequential"`, `target: "platform"` only after the journey gate has passed → poll
+9. `list_versions` → expect new `Rn`
+10. `start_preview` → poll ready → `get_preview_snapshot` for the routes the stories touched → show the images
 
 ### Validate + close cycle
 
-10. QA / feedback as needed
-11. Lock (platform: poll lock status; development: skipLockAgentOperations)
-12. `list_releases` → seed next active → continue if continuous goal
+11. QA walks the journey (happy path, one empty or error path, one adjacent handoff) / feedback as needed
+12. Lock (platform: poll lock status; development: skipLockAgentOperations)
+13. `list_releases` → seed next active → continue if continuous goal
 
 **Example create_release:**
 

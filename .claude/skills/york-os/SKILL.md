@@ -132,20 +132,26 @@ cloud/CI/CD deploys go **only through R&D Launchpad MCP** — load
 exports/drafts/notes the user asked for — never product code. No environments →
 skip deploy (`n/a`); never invent a side-channel deploy.
 
-## Hard rule — LaunchPad implement clarifications
+## Hard rule — LaunchPad journey gate
 
-When the user asks to **implement / build / add / change / fix** via R&D Launchpad:
-**AskUserQuestion first — do not assume** missing product, UX, or acceptance details.
-Bundle open forks in one AskUserQuestion form, then call LaunchPad implement/fix
-tools. Do not invent product decisions. Exception: resume/poll of in-flight jobs or
-a fully specified ask with no open forks.
+When the user asks to **implement / build / add / change** a feature or flow via
+R&D Launchpad, close the **journey gate** in `rnd-launchpad-mcp-sdlc` before any
+implement tool. Sense the existing product, persist a closed journey (who, entry,
+happy path, empty/error/permission/cancel/success, neighbor joins, out-of-scope;
+every step has a screen, action, result, and next step), and put those steps in
+story acceptance. A partial screen is not a slice. **AskUserQuestion** only for a
+product fork that journey cannot resolve — do not assume it. Narrow bugfixes of
+already-specified behavior stay narrow and name the journey step. Exception:
+resume/poll of in-flight jobs, or an ask that already specifies a closed journey.
+Explicit “just build it” still wins after a one-line risk note that the journey
+was not closed.
 
 Follow **Minutes behavior** in `rnd-launchpad-mcp-sdlc` / `rnd-launchpad-mcp-debug`
-on every topic: minimal slice matching the ask; no bash sleep / “wait N minutes”
-polling; self-continue past abort/timeout (never ask the user to type `continue`
-for transport glitches); no expand-while-blocked; no blocker re-essays; honor
-explicit “just deploy / ship / do it” overrides. Read-only asks stay read-only
-until the user asks to implement/fix.
+on every topic: smallest closed journey for features, narrow bugfix for defects;
+no bash sleep / “wait N minutes” polling; self-continue past abort/timeout (never
+ask the user to type `continue` for transport glitches); no expand-while-blocked;
+no blocker re-essays; honor explicit “just deploy / ship / do it” overrides.
+Read-only asks stay read-only until the user asks to implement/fix.
 
 ## Confluence document creation
 

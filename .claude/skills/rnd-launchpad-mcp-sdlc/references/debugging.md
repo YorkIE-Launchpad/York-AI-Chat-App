@@ -37,7 +37,7 @@ No envs → do not ask to deploy; stay on preview / platform / backend chat.
 - **Abort/timeout** (`Error: aborted`, `Request timed out`, …): self-continue same turn (re-poll up to 2–3×). Do **not** ask the user to type `continue`. Abort ≠ job failed — check if the job is still running.
 - Live AWS logs / runtime: use **cloud debug chat** (not raw `aws_command` / `get_deploy_context`).
 - Max **2** auto-retries per tactic, then residual + different lane or ask.
-- **Minutes behavior** (any topic): match the ask / minimal slice; one AskUserQuestion for open forks; no expand-while-blocked; no blocker re-essays; user override wins. Stay in the MCP lane — prefer LaunchPad tools over ad-hoc bash/subagents for product fixes. Full contract: `rnd-launchpad-mcp-sdlc` / `rnd-launchpad-mcp-debug`.
+- **Minutes behavior** (defects): match the ask / minimal slice — fix the reported symptom first. New features and flow changes use the closed-journey gate in `rnd-launchpad-mcp-sdlc`, not a partial screen. One AskUserQuestion for unresolved forks; no expand-while-blocked; no blocker re-essays; user override wins. Stay in the MCP lane — prefer LaunchPad tools over ad-hoc bash/subagents for product fixes. Full contract: `rnd-launchpad-mcp-sdlc` / `rnd-launchpad-mcp-debug`.
 
 ---
 

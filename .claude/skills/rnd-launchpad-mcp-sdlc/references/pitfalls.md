@@ -43,41 +43,43 @@
 
 ## Continuous agent anti-patterns
 
-| Mistake                                                                           | Correct                                                                              |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| End tick with “started implement; wait”                                           | Poll in-tick **or** emit `RESUME:` + poll next tick first                            |
-| Bash `sleep` / long shell wait / “poll again in ~5 min”                           | MCP status poll every **5–15s** (backoff ~30s); or park with `RESUME:`               |
-| Stop after `Error: aborted` / `Request timed out` and ask user to type `continue` | Self-continue: re-poll same tool 2–3× same turn; else `RESUME:` — abort ≠ job failed |
-| Restart Discover every 2m goal tick                                               | Resume from active release / `RESUME:` / incomplete phase                            |
-| Mark `GOAL_STATUS: complete` after one lock mid multi-release goal                | Complete only when full goal criteria evidenced                                      |
-| Stop after preview/AI fix without Validate + Ship                                 | Complete SDLC: Validate + Ship; Deploy only if envs                                  |
-| Skip Validate always                                                              | Default Validate (website `qa_chat_*`) before Ship                                   |
-| Never go back after QA fails                                                      | Rewind to Build; re-Validate                                                         |
-| `update_feedback` on old UUID for a **new** GrowthOS fix ask                      | `create_feedback` → new UUID → `start_feedback_ai_fix`                               |
-| Keep re-running AI fix on the same ticket for unrelated bugs                      | New ask = new feedback row                                                           |
-| Use Mac `send_qa_chat_message` when user wants website QA Chat                    | Prefer `qa_chat_*` / `qa_browser_*` ([qa-chat.md](qa-chat.md))                       |
-| Implement on locked release                                                       | Work only on **new active**                                                          |
-| Seed `mode: agent` without intent                                                 | Default `baseline_copy`                                                              |
-| Park without durable ids                                                          | Always `RESUME: projectId=… releaseId=… step=… next=…`                               |
-| Busy-loop 100ms polls                                                             | 5–15s intervals; backoff to ~30s for long jobs                                       |
-| Infinite retry same failed call                                                   | Max **2** auto-retries; then residual or different tactic                            |
-| Invent product facts in stories                                                   | Drop back to Discover sensors                                                        |
-| Large implement/scope batch before clarifying open forks                          | One AskUserQuestion; then small clarified slice                                      |
-| Expand beyond stated ask before symptom/slice is verified                         | Minimal slice first; adjacent work after verify                                      |
-| Code/rewrite while blocked on secrets or admin actions                            | Ask once → park `RESUME:` → resume when unblocked                                    |
-| Re-paste the same blocker checklist every `continue`                              | One line + re-check only the claimed unblock                                         |
-| Treat list/summarize asks as full SDLC auto-run                                   | Read-only until user asks to implement/fix                                           |
-| Ignore “just deploy / do it / ship” and invent more prerequisites                 | User override wins after one-line risk note                                          |
-| Spend without budget check on large agents                                        | Optional `get_budget` / cost tools when available                                    |
-| Choose `development` for “fix preview UI”                                         | `platform` implement                                                                 |
-| Retry `seed_release_from_prior` on a project with no tagged revision              | `start_first_revision_from_prompt` or `create_empty_react_revision`                  |
-| Call `infra_analysis_chat_*`                                                      | Real prefix is **`infra_chat_*`**                                                    |
-| Treat `get_*_connect_url` as “connected”                                          | It returns a URL the human must open; re-check `get_integrations_status`             |
-| `create_preview_direct_link` on EC2/docker-compose                                | ECS only (409); use `share_client_link_preview` + `get_client_link`                  |
-| `create_project_cicd` without asking                                              | Creates real infrastructure — user confirm first                                     |
-| Ask “should I deploy?” when project has no environments                           | `get_deploy_map` empty → `DEPLOY: n/a`; never ask                                    |
-| Has environments after Ship but never sense deploy                                | Run when ready, or ask once; set `DEPLOY: done` / `asked` / `skipped`                |
-| Development implement without schema context                                      | `get_project_schema_inventory` first; check alignment report after                   |
+| Mistake                                                                                                     | Correct                                                                                            |
+| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| End tick with “started implement; wait”                                                                     | Poll in-tick **or** emit `RESUME:` + poll next tick first                                          |
+| Bash `sleep` / long shell wait / “poll again in ~5 min”                                                     | MCP status poll every **5–15s** (backoff ~30s); or park with `RESUME:`                             |
+| Stop after `Error: aborted` / `Request timed out` and ask user to type `continue`                           | Self-continue: re-poll same tool 2–3× same turn; else `RESUME:` — abort ≠ job failed               |
+| Restart Discover every 2m goal tick                                                                         | Resume from active release / `RESUME:` / incomplete phase                                          |
+| Mark `GOAL_STATUS: complete` after one lock mid multi-release goal                                          | Complete only when full goal criteria evidenced                                                    |
+| Stop after preview/AI fix without Validate + Ship                                                           | Complete SDLC: Validate + Ship; Deploy only if envs                                                |
+| Skip Validate always                                                                                        | Default Validate (website `qa_chat_*`) before Ship                                                 |
+| Never go back after QA fails                                                                                | Rewind to Build; re-Validate                                                                       |
+| `update_feedback` on old UUID for a **new** GrowthOS fix ask                                                | `create_feedback` → new UUID → `start_feedback_ai_fix`                                             |
+| Keep re-running AI fix on the same ticket for unrelated bugs                                                | New ask = new feedback row                                                                         |
+| Use Mac `send_qa_chat_message` when user wants website QA Chat                                              | Prefer `qa_chat_*` / `qa_browser_*` ([qa-chat.md](qa-chat.md))                                     |
+| Implement on locked release                                                                                 | Work only on **new active**                                                                        |
+| Seed `mode: agent` without intent                                                                           | Default `baseline_copy`                                                                            |
+| Park without durable ids                                                                                    | Always `RESUME: projectId=… releaseId=… step=… next=…`                                             |
+| Busy-loop 100ms polls                                                                                       | 5–15s intervals; backoff to ~30s for long jobs                                                     |
+| Infinite retry same failed call                                                                             | Max **2** auto-retries; then residual or different tactic                                          |
+| Invent product facts in stories                                                                             | Drop back to Discover sensors                                                                      |
+| Implement a partial screen, a button with no destination, or a story that contradicts a neighboring feature | Stay in Plan until the journey gate passes (brief + steps with screen, action, result, next)       |
+| Large implement/scope batch before the journey is closed                                                    | Close the journey; one AskUserQuestion only for unresolved forks; then the smallest closed journey |
+| Expand into the next journey before the closed journey is verified                                          | Finish one closed journey first; adjacent journeys after verify                                    |
+| Feature-shaped implement from a one-line title                                                              | `add_discovery_note` plus story acceptance that carry the full journey                             |
+| Code/rewrite while blocked on secrets or admin actions                                                      | Ask once → park `RESUME:` → resume when unblocked                                                  |
+| Re-paste the same blocker checklist every `continue`                                                        | One line + re-check only the claimed unblock                                                       |
+| Treat list/summarize asks as full SDLC auto-run                                                             | Read-only until user asks to implement/fix                                                         |
+| Ignore “just deploy / do it / ship” and invent more prerequisites                                           | User override wins after one-line risk note                                                        |
+| Spend without budget check on large agents                                                                  | Optional `get_budget` / cost tools when available                                                  |
+| Choose `development` for “fix preview UI”                                                                   | `platform` implement                                                                               |
+| Retry `seed_release_from_prior` on a project with no tagged revision                                        | `start_first_revision_from_prompt` or `create_empty_react_revision`                                |
+| Call `infra_analysis_chat_*`                                                                                | Real prefix is **`infra_chat_*`**                                                                  |
+| Treat `get_*_connect_url` as “connected”                                                                    | It returns a URL the human must open; re-check `get_integrations_status`                           |
+| `create_preview_direct_link` on EC2/docker-compose                                                          | ECS only (409); use `share_client_link_preview` + `get_client_link`                                |
+| `create_project_cicd` without asking                                                                        | Creates real infrastructure — user confirm first                                                   |
+| Ask “should I deploy?” when project has no environments                                                     | `get_deploy_map` empty → `DEPLOY: n/a`; never ask                                                  |
+| Has environments after Ship but never sense deploy                                                          | Run when ready, or ask once; set `DEPLOY: done` / `asked` / `skipped`                              |
+| Development implement without schema context                                                                | `get_project_schema_inventory` first; check alignment report after                                 |
 
 ## Model router (Cursor agents)
 

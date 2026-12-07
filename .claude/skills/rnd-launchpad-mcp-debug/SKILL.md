@@ -57,7 +57,7 @@ No envs → do not ask to deploy; stay on preview / platform / backend chat.
 
 Same contract as `rnd-launchpad-mcp-sdlc` — apply on every debug/fix ask, any product:
 
-- **Match the ask / minimal slice.** Fix the reported symptom first; do not expand into adjacent systems until that symptom is verified green.
+- **Match the ask / minimal slice.** Fix the reported symptom first; do not expand into adjacent systems until that symptom is verified green. This slice rule is for defects. A new feature or flow change follows the closed-journey gate in `rnd-launchpad-mcp-sdlc`.
 - **One AskUserQuestion** before write paths when product/UX forks or human credentials/admin actions are open. Bundle them once.
 - **Do not expand while blocked** on secrets/admin/product choice — ask once, park with `RESUME:`, resume when unblocked.
 - **No blocker re-essays.** Unchanged blockers → one line + re-check only the claimed unblock.
