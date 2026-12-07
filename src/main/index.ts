@@ -1369,6 +1369,38 @@ function buildMacMenu() {
         { role: 'copy' },
         { role: 'paste' },
         { role: 'selectAll' },
+        { type: 'separator' },
+        {
+          label: 'Find',
+          accelerator: 'CmdOrCtrl+F',
+          // The chat view handles the key so Find stays inside the open conversation.
+          registerAccelerator: false,
+          click: () =>
+            mainWindow?.webContents.send('server-event', {
+              type: 'find-in-chat',
+              payload: 'open',
+            }),
+        },
+        {
+          label: 'Find Next',
+          accelerator: 'CmdOrCtrl+G',
+          registerAccelerator: false,
+          click: () =>
+            mainWindow?.webContents.send('server-event', {
+              type: 'find-in-chat',
+              payload: 'next',
+            }),
+        },
+        {
+          label: 'Find Previous',
+          accelerator: 'CmdOrCtrl+Shift+G',
+          registerAccelerator: false,
+          click: () =>
+            mainWindow?.webContents.send('server-event', {
+              type: 'find-in-chat',
+              payload: 'previous',
+            }),
+        },
       ],
     },
     {

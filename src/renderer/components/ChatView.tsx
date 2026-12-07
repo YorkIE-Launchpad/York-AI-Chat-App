@@ -34,6 +34,9 @@ import {
 } from '../hooks/useSlashCommands';
 import { ToolsHealthNote } from './health/ToolsHealthNote';
 import { ChatHeader } from './chat/ChatHeader';
+import { ChatFindBar } from './chat/ChatFindBar';
+import { useChatFind } from './chat/useChatFind';
+import { chatFindShortcutLabel } from '../utils/chat-find';
 import { ChatBanners } from './chat/ChatBanners';
 import { ChatEmptyState } from './chat/ChatEmptyState';
 import { ChatActivity } from './chat/ChatActivity';
@@ -290,6 +293,18 @@ export function ChatView() {
       messages.length,
       partialMessage.length + partialThinking.length
     );
+  const find = useChatFind({
+    rootRef: messagesContainerRef,
+    scrollRef: scrollContainerRef,
+    revision: `${displayedMessages.length}:${partialMessage.length}:${partialThinking.length}`,
+    sessionId: activeSessionId,
+    onJump: () => {
+      isUserAtBottomRef.current = false;
+    },
+  });
+  const findShortcut = chatFindShortcutLabel(
+    typeof window !== 'undefined' ? window.electronAPI?.platform : undefined
+  );
 
   useEffect(() => {
     textareaRef.current?.focus();
@@ -955,6 +970,8 @@ export function ChatView() {
         canShare={isElectron && !activeSession.incognito}
         onShare={() => void handleShareChat()}
         onExport={() => void handleExportChat()}
+        onFind={find.openFind}
+        findShortcut={findShortcut}
         loopLabel={loopLabel}
         onStopLoop={() => void handleStopChatLoop()}
         connectorCount={activeConnectors.length}
@@ -975,8 +992,25 @@ export function ChatView() {
       />
 
       {/* Messages */}
-      <div className="relative min-w-0 flex-1 overflow-hidden">
-        <div ref={scrollContainerRef} className="h-full min-w-0 overflow-x-hidden overflow-y-auto">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        {find.open ? (
+          <div className="flex shrink-0 justify-end border-b border-border-muted bg-background px-3 py-1.5 sm:px-5">
+            <ChatFindBar
+              query={find.query}
+              onQueryChange={find.setQuery}
+              activeIndex={find.activeIndex}
+              total={find.total}
+              inputRef={find.inputRef}
+              onNext={find.next}
+              onPrevious={find.previous}
+              onClose={find.close}
+            />
+          </div>
+        ) : null}
+        <div
+          ref={scrollContainerRef}
+          className="min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+        >
           <div
             ref={messagesContainerRef}
             className={`mx-auto w-full min-w-0 max-w-[820px] space-y-6 pb-10 pt-8 ${

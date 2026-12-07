@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { FileUp, Plug, RefreshCw, Share2, Users, X } from 'lucide-react';
+import { FileUp, Plug, RefreshCw, Search, Share2, Users, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 interface ChatHeaderProps {
@@ -9,6 +9,8 @@ interface ChatHeaderProps {
   canShare: boolean;
   onShare: () => void;
   onExport: () => void;
+  onFind: () => void;
+  findShortcut: string;
   loopLabel?: string | null;
   onStopLoop: () => void;
   connectorCount: number;
@@ -30,6 +32,8 @@ export function ChatHeader({
   canShare,
   onShare,
   onExport,
+  onFind,
+  findShortcut,
   loopLabel,
   onStopLoop,
   connectorCount,
@@ -103,6 +107,15 @@ export function ChatHeader({
             </div>
           </>
         ) : null}
+        <button
+          type="button"
+          onClick={onFind}
+          className={iconButton}
+          title={t('chat.find.openHint', { shortcut: findShortcut })}
+          aria-label={t('chat.find.label')}
+        >
+          <Search className="h-4 w-4" />
+        </button>
         <button
           type="button"
           onClick={onShare}

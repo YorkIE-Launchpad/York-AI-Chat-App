@@ -759,6 +759,17 @@
   }
 }
 
+/* In-chat find (Cmd/Ctrl+F). Painted with the CSS Highlight API, not DOM wraps. */
+::highlight(growthos-chat-find) {
+  background-color: color-mix(in srgb, var(--color-warning) 45%, transparent);
+  color: var(--color-text-primary);
+}
+
+::highlight(growthos-chat-find-active) {
+  background-color: color-mix(in srgb, var(--color-accent) 62%, transparent);
+  color: var(--color-text-primary);
+}
+
 /* Respect reduced motion preferences */
 @media (prefers-reduced-motion: reduce) {
   *,

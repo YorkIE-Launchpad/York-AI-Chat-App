@@ -29,6 +29,7 @@ import {
 import i18n from '../i18n/config';
 import { divisionPayloadFromActiveDivision } from '../../shared/workspace-division';
 import { readStoredUser } from '../auth/auth-storage';
+import { FIND_IN_CHAT_EVENT } from '../utils/chat-find';
 
 /** Kept in sync with `SNAP_OPEN_SESSION_WINDOW_EVENT` in useSnapOpenSession (avoids a circular import). */
 const SNAP_OPEN_SESSION_WINDOW_EVENT = 'growthos:snap-open-session';
@@ -579,6 +580,15 @@ export function useIPC() {
             if (event.payload === 'settings') {
               store.setShowSettings(true);
             }
+            break;
+
+          case 'find-in-chat':
+            window.dispatchEvent(
+              new CustomEvent(FIND_IN_CHAT_EVENT, {
+                detail:
+                  event.payload === 'next' || event.payload === 'previous' ? event.payload : 'open',
+              })
+            );
             break;
 
           case 'subagent.progress':

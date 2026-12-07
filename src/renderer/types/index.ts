@@ -987,6 +987,7 @@ export type ServerEvent =
   /** A Screen Snap chat should open here; pull its session id via `snap.takePendingOpen`. */
   | { type: 'snap-open-session' }
   | { type: 'navigate'; payload: string }
+  | { type: 'find-in-chat'; payload: 'open' | 'next' | 'previous' }
   | { type: 'scheduled-task.error'; payload: { taskId: string; error: string } }
   | {
       type: 'chat-loop.update';

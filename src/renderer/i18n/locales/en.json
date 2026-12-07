@@ -1488,6 +1488,16 @@
       "files": "Files",
       "fromTools": "From your tools",
       "skills": "Skills"
+    },
+    "find": {
+      "placeholder": "Find in chat",
+      "label": "Find in chat",
+      "openHint": "Find in chat ({{shortcut}})",
+      "count": "{{current}} of {{total}}",
+      "noResults": "No matches",
+      "next": "Next match",
+      "previous": "Previous match",
+      "close": "Close find"
     }
   },
   "context": {
@@ -2060,7 +2070,7 @@
     "keyboardShortcuts": {
       "title": "Keyboard shortcuts",
       "summary": "New chat, private chat, and jump between pages from the keyboard.",
-      "body": "Cmd+N starts a new chat and Cmd+Shift+N a private one. Cmd+1, 2 and 3 jump to Today, Follow-ups and Automations. On Windows use Ctrl instead of Cmd."
+      "body": "Cmd+N starts a new chat and Cmd+Shift+N a private one. Cmd+F finds text in the open chat. Cmd+1, 2 and 3 jump to Today, Follow-ups and Automations. On Windows use Ctrl instead of Cmd."
     },
     "slashSkills": {
       "title": "Use skills with / or @",
