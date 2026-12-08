@@ -23,7 +23,8 @@
 
 'use strict';
 
-const { execFileSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -391,6 +392,60 @@ function buildMacUpdateFiles(zips) {
  * @param {string} key
  * @returns {void}
  */
+/**
+ * Stream an uploaded object back and require its size and SHA-512 to match the local file.
+ * Callers must do this before publishing latest-mac.yml.
+ * @param {string} key
+ * @param {string} localPath
+ * @returns {Promise<void>}
+ */
+function verifyUploadedObjectMatchesLocal(key, localPath) {
+  const local = fileDigest(localPath);
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      'aws',
+      ['s3', 'cp', `s3://${BUCKET}/${key}`, '-', '--region', REGION, '--only-show-errors'],
+      { stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    const hash = crypto.createHash('sha512');
+    let size = 0;
+    let stderr = '';
+    child.stdout.on('data', (chunk) => {
+      size += chunk.length;
+      hash.update(chunk);
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+      if (stderr.length > 4000) stderr = stderr.slice(-4000);
+    });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code !== 0) {
+        reject(
+          new Error(
+            `aws s3 cp failed for s3://${BUCKET}/${key} (exit ${code}): ${stderr.trim()}`
+          )
+        );
+        return;
+      }
+      const sha512 = hash.digest('base64');
+      if (size !== local.size || sha512 !== local.sha512) {
+        reject(
+          new Error(
+            `Uploaded object s3://${BUCKET}/${key} does not match ${path.basename(localPath)} ` +
+              `(remote size ${size}, local size ${local.size}, sha512 ${
+                sha512 === local.sha512 ? 'match' : 'mismatch'
+              }). latest-mac.yml was not published.`
+          )
+        );
+        return;
+      }
+      console.log(`  ✓ verified s3://${BUCKET}/${key} (${size} bytes, sha512 match)`);
+      resolve();
+    });
+  });
+}
+
 function uploadFile(localPath, key) {
   const s3Uri = `s3://${BUCKET}/${key}`;
   console.log(`  → ${s3Uri}`);
@@ -413,7 +468,7 @@ function uploadFile(localPath, key) {
   execFileSync('aws', args, { stdio: 'inherit' });
 }
 
-function main() {
+async function main() {
   requireAwsCli();
 
   if (!fs.existsSync(RELEASE_DIR)) {
@@ -465,6 +520,12 @@ function main() {
     urls.push(publicUrl(notesLatestKey));
 
     if (apps.length > 0) {
+      console.log('\n[upload-s3] Re-checking uploaded mac zip SHA-512 before publishing the feed');
+      for (const appZip of apps) {
+        await verifyUploadedObjectMatchesLocal(appZip.versionedKey, appZip.localPath);
+        await verifyUploadedObjectMatchesLocal(appZip.latestKey, appZip.localPath);
+      }
+
       const ymlPath = path.join(tmpDir, 'latest-mac.yml');
       const yml = buildLatestMacYml({
         version: VERSION,
@@ -544,4 +605,7 @@ function main() {
   }
 }
 
-main();
+main().catch((err) => {
+  console.error('\n[upload-s3] ERROR:', err instanceof Error ? err.message : err);
+  process.exit(1);
+});
