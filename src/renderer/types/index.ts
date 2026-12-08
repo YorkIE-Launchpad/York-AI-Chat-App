@@ -1323,6 +1323,8 @@ export interface AppConfig {
   enableThinking?: boolean;
   /** Desktop notifications when a chat finishes or needs attention. Default true. */
   desktopNotificationsEnabled?: boolean;
+  /** Slack DM copy of those chat notifications. Default true. */
+  slackNotificationsEnabled?: boolean;
   /** User profile MUST instructions for chat + subagents. */
   profileDosPrompt?: string;
   profileDontsPrompt?: string;

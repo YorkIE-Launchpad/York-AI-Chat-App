@@ -48,7 +48,12 @@ export function writeProjectCatalogCache(
   now = Date.now()
 ): void {
   try {
-    if (typeof localStorage === 'undefined' || projects.length === 0) return;
+    if (typeof localStorage === 'undefined') return;
+    // Empty replaces the stored catalog so refresh can drop stale entries.
+    if (projects.length === 0) {
+      localStorage.removeItem(PROJECT_CATALOG_CACHE_KEY);
+      return;
+    }
     localStorage.setItem(PROJECT_CATALOG_CACHE_KEY, JSON.stringify({ projects, fetchedAt: now }));
   } catch {
     // Ignore quota / private mode failures

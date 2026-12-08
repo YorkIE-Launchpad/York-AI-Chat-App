@@ -125,6 +125,7 @@ function makeConfig(): AppConfig {
     },
     enableThinking: false,
     desktopNotificationsEnabled: true,
+    slackNotificationsEnabled: true,
     profileDosPrompt: '',
     profileDontsPrompt: '',
     profileCustomPrompt: '',

@@ -21,6 +21,7 @@ export function SettingsGeneral() {
   const setAppConfig = useAppStore((s) => s.setAppConfig);
   const [savingThinking, setSavingThinking] = useState(false);
   const [savingNotifications, setSavingNotifications] = useState(false);
+  const [savingSlackNotifications, setSavingSlackNotifications] = useState(false);
   const [refreshingModels, setRefreshingModels] = useState(false);
   const [modelsRefreshMessage, setModelsRefreshMessage] = useState<string | null>(null);
 
@@ -32,6 +33,7 @@ export function SettingsGeneral() {
 
   const thinkingEnabled = Boolean(appConfig?.enableThinking);
   const chatNotificationsEnabled = appConfig?.desktopNotificationsEnabled !== false;
+  const slackNotificationsEnabled = appConfig?.slackNotificationsEnabled !== false;
 
   const toggleChatNotifications = async () => {
     if (!isElectron || savingNotifications || !appConfig) return;
@@ -45,6 +47,21 @@ export function SettingsGeneral() {
       /* ignore */
     } finally {
       setSavingNotifications(false);
+    }
+  };
+
+  const toggleSlackNotifications = async () => {
+    if (!isElectron || savingSlackNotifications || !appConfig) return;
+    setSavingSlackNotifications(true);
+    try {
+      const result = await window.electronAPI.config.save({
+        slackNotificationsEnabled: !slackNotificationsEnabled,
+      });
+      setAppConfig(result.config);
+    } catch {
+      /* ignore */
+    } finally {
+      setSavingSlackNotifications(false);
     }
   };
 
@@ -121,6 +138,23 @@ export function SettingsGeneral() {
           }`}
         >
           {chatNotificationsEnabled ? t('memory.enabled') : t('memory.disabled')}
+        </button>
+      </div>
+
+      <div className="space-y-3 pt-2 border-t border-border">
+        <h4 className="text-sm font-medium text-text-primary">{t('general.slackNotifications')}</h4>
+        <p className="text-sm text-text-secondary">{t('general.slackNotificationsHelp')}</p>
+        <button
+          type="button"
+          disabled={savingSlackNotifications || !appConfig}
+          onClick={() => void toggleSlackNotifications()}
+          className={`px-4 py-2.5 rounded-lg border-2 text-sm font-medium transition-all disabled:opacity-50 ${
+            slackNotificationsEnabled
+              ? 'border-accent bg-accent/5 text-text-primary'
+              : 'border-border bg-surface hover:border-accent/50 text-text-secondary'
+          }`}
+        >
+          {slackNotificationsEnabled ? t('memory.enabled') : t('memory.disabled')}
         </button>
       </div>
 

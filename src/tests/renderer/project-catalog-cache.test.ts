@@ -28,6 +28,9 @@ describe('project-catalog-cache', () => {
         setItem: (key: string, value: string) => {
           store.set(key, value);
         },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
       },
     });
   });
@@ -43,6 +46,13 @@ describe('project-catalog-cache', () => {
     expect(cached?.fresh).toBe(true);
     expect(cached?.projects.map((p) => p.name)).toEqual(['A']);
     expect(store.has(PROJECT_CATALOG_CACHE_KEY)).toBe(true);
+  });
+
+  it('clears a stored catalog when refresh writes an empty list', () => {
+    writeProjectCatalogCache([project('hub:a', 'A')]);
+    writeProjectCatalogCache([]);
+    expect(readProjectCatalogCache()).toBeNull();
+    expect(store.has(PROJECT_CATALOG_CACHE_KEY)).toBe(false);
   });
 
   it('ignores corrupt cache entries', () => {

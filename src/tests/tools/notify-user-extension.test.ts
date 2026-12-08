@@ -37,15 +37,23 @@ function assistant(text: string, id = 'a1'): Message {
 function host(overrides: Partial<NotifyUserHost> = {}): {
   host: NotifyUserHost;
   shown: NotifyUserNotice[];
+  slacked: NotifyUserNotice[];
 } {
   const shown: NotifyUserNotice[] = [];
+  const slacked: NotifyUserNotice[] = [];
   return {
     shown,
+    slacked,
     host: {
-      isEnabled: () => true,
+      isDesktopEnabled: () => true,
+      isSlackEnabled: () => false,
       isUserWatching: () => false,
       isLoopRunning: () => false,
-      show: (notice) => shown.push(notice),
+      showDesktop: (notice) => shown.push(notice),
+      sendSlack: async (notice) => {
+        slacked.push(notice);
+        return { status: 'sent' };
+      },
       ...overrides,
     },
   };
@@ -106,28 +114,72 @@ describe('NotifyUserExtension', () => {
     expect(result.customTools?.[0]?.name).toBe('NotifyUser');
   });
 
-  it('does not show a banner when notifications are off', () => {
-    const disabled = host({ isEnabled: () => false });
+  it('does not show a banner when notifications are off', async () => {
+    const disabled = host({ isDesktopEnabled: () => false, isSlackEnabled: () => false });
     const off = new NotifyUserExtension(disabled.host);
-    const offResult = off.executeNotify('s1', { title: 'Done', body: 'Ready', level: 'complete' });
+    const offResult = await off.executeNotify('s1', {
+      title: 'Done',
+      body: 'Ready',
+      level: 'complete',
+    });
     expect(offResult.content[0]?.text).toMatch(/turned off/);
+    expect(offResult.content[0]?.text).toMatch(/Do not retry/);
     expect(disabled.shown).toHaveLength(0);
+    expect(disabled.slacked).toHaveLength(0);
   });
 
-  it('still notifies when the user is looking at the app', () => {
+  it('still notifies when the user is looking at the app', async () => {
     const watching = host({ isUserWatching: () => true });
     const look = new NotifyUserExtension(watching.host);
-    const lookResult = look.executeNotify('s1', { title: 'Done', body: 'Ready' });
+    const lookResult = await look.executeNotify('s1', { title: 'Done', body: 'Ready' });
     expect(lookResult.content[0]?.text).toMatch(/Notification sent/);
     expect(watching.shown).toEqual([
       { sessionId: 's1', title: 'Done', body: 'Ready', level: 'attention' },
     ]);
+    expect(watching.slacked).toHaveLength(0);
+  });
+
+  it('sends the notice to the desktop and to Slack', async () => {
+    const both = host({ isSlackEnabled: () => true });
+    const extension = new NotifyUserExtension(both.host);
+    const sent = await extension.executeNotify('s1', {
+      title: 'Brief ready',
+      body: 'Quarterly brief is in chat.',
+      level: 'complete',
+    });
+    expect(sent.content[0]?.text).toBe(
+      'Notification sent (complete): Brief ready. Also sent to Slack.'
+    );
+    expect(both.shown).toHaveLength(1);
+    expect(both.slacked).toEqual(both.shown);
+  });
+
+  it('sends only a Slack DM when desktop notifications are off', async () => {
+    const slackOnly = host({ isDesktopEnabled: () => false, isSlackEnabled: () => true });
+    const extension = new NotifyUserExtension(slackOnly.host);
+    const sent = await extension.executeNotify('s1', { title: 'Done', body: 'Ready' });
+    expect(sent.content[0]?.text).toBe('Notification sent to Slack (attention): Done');
+    expect(slackOnly.shown).toHaveLength(0);
+    expect(slackOnly.slacked).toHaveLength(1);
+  });
+
+  it('tells the model not to retry when Slack is not connected', async () => {
+    const desktop = host({
+      isSlackEnabled: () => true,
+      sendSlack: async () => ({ status: 'not_connected' }),
+    });
+    const extension = new NotifyUserExtension(desktop.host);
+    const sent = await extension.executeNotify('s1', { title: 'Done', body: 'Ready' });
+    expect(sent.content[0]?.text).toMatch(/Notification sent \(attention\): Done/);
+    expect(sent.content[0]?.text).toMatch(/Slack is not connected/);
+    expect(sent.content[0]?.text).toMatch(/Do not retry/);
+    expect(desktop.shown).toHaveLength(1);
   });
 
   it('sends one notification and does not send another when the turn ends', async () => {
     const { host: deps, shown } = host();
     const extension = new NotifyUserExtension(deps);
-    const sent = extension.executeNotify('s1', {
+    const sent = await extension.executeNotify('s1', {
       title: 'Brief ready',
       body: 'Quarterly brief is in chat.',
       level: 'complete',
@@ -148,6 +200,30 @@ describe('NotifyUserExtension', () => {
       messages: [assistant('Quarterly brief is in chat.')],
     });
     expect(shown).toHaveLength(1);
+  });
+
+  it('sends the completion notice to Slack when the user is away', async () => {
+    const away = host({ isSlackEnabled: () => true });
+    const extension = new NotifyUserExtension(away.host);
+    await extension.afterSessionRun({
+      session: session(),
+      prompt: 'prep the brief',
+      messages: [assistant('The brief is ready.')],
+    });
+    expect(away.shown).toHaveLength(1);
+    expect(away.slacked).toEqual(away.shown);
+  });
+
+  it('skips the Slack completion notice when the user is watching', async () => {
+    const watching = host({ isSlackEnabled: () => true, isUserWatching: () => true });
+    const extension = new NotifyUserExtension(watching.host);
+    await extension.afterSessionRun({
+      session: session(),
+      prompt: 'prep the brief',
+      messages: [assistant('The brief is ready.')],
+    });
+    expect(watching.shown).toHaveLength(0);
+    expect(watching.slacked).toHaveLength(0);
   });
 
   it('notifies when a turn finishes and the user is away', async () => {

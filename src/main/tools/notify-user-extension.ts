@@ -16,6 +16,7 @@ import type {
 } from '../extensions/agent-runtime-extension';
 import type { Message } from '../../renderer/types';
 import { isGoalCompleteInText } from '../../shared/loop/types';
+import type { SlackUserNotifyResult } from '../notifications/slack-user-notify';
 
 export const NOTIFY_USER_TOOL_NAME = 'NotifyUser';
 
@@ -29,12 +30,15 @@ export interface NotifyUserNotice {
 }
 
 export interface NotifyUserHost {
-  isEnabled: () => boolean;
+  isDesktopEnabled: () => boolean;
+  isSlackEnabled: () => boolean;
   /** True when the user is looking at this session (focused window, this chat on screen). */
   isUserWatching: (sessionId: string) => boolean;
   /** True while a /loop or /goal on this session has not stopped. */
   isLoopRunning: (sessionId: string) => boolean;
-  show: (notice: NotifyUserNotice) => void;
+  showDesktop: (notice: NotifyUserNotice) => void;
+  /** Slack DM via the connected Slack account. Never throws. */
+  sendSlack: (notice: NotifyUserNotice) => Promise<SlackUserNotifyResult>;
 }
 
 export interface ParsedNotifyUser {
@@ -176,11 +180,12 @@ function createNotifyUserTool(
     name: NOTIFY_USER_TOOL_NAME,
     label: 'NotifyUser',
     description:
-      'Send a desktop notification when the user may not be looking at this chat. ' +
+      'Notify the user when they may not be looking at this chat. ' +
+      'Sends a desktop notification and, when Slack notifications are on, a Slack DM to the connected account. ' +
       'Call once when the work is finished (level "complete") or when something important needs them ' +
       '(level "attention": a decision, failure, blocker, or question). ' +
       'Skip greetings, chatter, and intermediate steps such as goal ticks still in_progress or status polls. ' +
-      'If the result says notifications are off, do not retry.',
+      'If the result says notifications are off, Slack is not connected, or the Slack post failed, do not retry.',
     parameters: Type.Object({
       title: Type.String({ description: 'Short notification title.' }),
       body: Type.String({ description: 'One sentence: what happened or what the user should do.' }),
@@ -192,7 +197,7 @@ function createNotifyUserTool(
       ),
     }),
     async execute(_toolCallId: string, params: unknown) {
-      return extension.executeNotify(sessionId, params);
+      return await extension.executeNotify(sessionId, params);
     },
   };
 }
@@ -217,31 +222,79 @@ export class NotifyUserExtension implements AgentRuntimeExtension {
     const alreadyNotified = this.notifiedThisRun.has(sessionId);
     this.notifiedThisRun.delete(sessionId);
     if (alreadyNotified || context.suppressCompletionNotice) return;
-    if (!this.host.isEnabled() || this.host.isUserWatching(sessionId)) return;
+    const desktopOn = this.host.isDesktopEnabled();
+    const slackOn = this.host.isSlackEnabled();
+    if ((!desktopOn && !slackOn) || this.host.isUserWatching(sessionId)) return;
 
     const text = latestAssistantText(context.messages);
     if (this.host.isLoopRunning(sessionId) && !isGoalCompleteInText(text)) return;
 
     const notice = buildCompletionNotice(context.session.title, context.messages);
     if (!notice) return;
-    this.host.show({ sessionId, ...notice });
+    await this.deliver(sessionId, notice, desktopOn, slackOn);
   }
 
-  executeNotify(
+  async executeNotify(
     sessionId: string,
     params: unknown
-  ): { content: Array<{ type: 'text'; text: string }>; details: undefined } {
+  ): Promise<{ content: Array<{ type: 'text'; text: string }>; details: undefined }> {
     const parsed = parseNotifyUserParams(params);
     if ('error' in parsed) {
       return toolResult(parsed.error);
     }
-    if (!this.host.isEnabled()) {
+    const desktopOn = this.host.isDesktopEnabled();
+    const slackOn = this.host.isSlackEnabled();
+    if (!desktopOn && !slackOn) {
       return toolResult(
         'Desktop notifications are turned off in Settings. Continue without notifying. Do not retry.'
       );
     }
-    this.host.show({ sessionId, ...parsed });
+    const text = await this.deliver(sessionId, parsed, desktopOn, slackOn);
     this.notifiedThisRun.add(sessionId);
-    return toolResult(`Notification sent (${parsed.level}): ${parsed.title}`);
+    return toolResult(text);
   }
+
+  private async deliver(
+    sessionId: string,
+    notice: ParsedNotifyUser,
+    desktopOn: boolean,
+    slackOn: boolean
+  ): Promise<string> {
+    const payload = { sessionId, ...notice };
+    if (desktopOn) {
+      this.host.showDesktop(payload);
+    }
+    let slack: SlackUserNotifyResult | null = null;
+    if (slackOn) {
+      try {
+        slack = await this.host.sendSlack(payload);
+      } catch {
+        slack = { status: 'failed' };
+      }
+    }
+    return describeNotifyDelivery(notice, desktopOn, slack);
+  }
+}
+
+export function describeNotifyDelivery(
+  notice: { title: string; level: NotifyUserLevel },
+  desktopSent: boolean,
+  slack: SlackUserNotifyResult | null
+): string {
+  const parts: string[] = [];
+  if (desktopSent && slack?.status === 'sent') {
+    parts.push(`Notification sent (${notice.level}): ${notice.title}. Also sent to Slack.`);
+  } else if (desktopSent) {
+    parts.push(`Notification sent (${notice.level}): ${notice.title}`);
+  } else if (slack?.status === 'sent') {
+    parts.push(`Notification sent to Slack (${notice.level}): ${notice.title}`);
+  }
+  if (slack?.status === 'not_connected') {
+    parts.push('Slack is not connected, so no Slack message was sent. Do not retry.');
+  } else if (slack?.status === 'failed' && slack.reconnect) {
+    parts.push('Reconnect Slack in Apps & data to allow direct messages. Do not retry.');
+  } else if (slack?.status === 'failed') {
+    parts.push('Slack notification failed. Do not retry.');
+  }
+  return parts.join(' ');
 }

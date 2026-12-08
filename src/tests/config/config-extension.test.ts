@@ -120,6 +120,7 @@ function createMockConfigStore(overrides: Partial<AppConfig> = {}) {
     },
     enableThinking: true,
     desktopNotificationsEnabled: true,
+    slackNotificationsEnabled: true,
     profileDosPrompt: '',
     profileDontsPrompt: '',
     profileCustomPrompt: '',

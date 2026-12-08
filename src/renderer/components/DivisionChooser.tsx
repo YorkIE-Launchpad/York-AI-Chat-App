@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Briefcase, Building2, Layers, Loader2, Search, Users } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Briefcase, Building2, Layers, Loader2, RefreshCw, Search, Users } from 'lucide-react';
 import { useAppStore } from '../store';
 import type {
   ClientProjectGroup,
@@ -37,9 +37,14 @@ export function DivisionChooser() {
   const [error, setError] = useState<string | null>(null);
   const [projectQuery, setProjectQuery] = useState('');
   const [clientQuery, setClientQuery] = useState('');
+  const projectsRef = useRef(projects);
+  projectsRef.current = projects;
+  const loadGenRef = useRef(0);
 
   const loadProjects = useCallback(async (forceRefresh = false) => {
+    const gen = ++loadGenRef.current;
     const cached = forceRefresh ? null : readProjectCatalogCache();
+    const previous = forceRefresh ? projectsRef.current : (cached?.projects ?? []);
     if (cached?.fresh) {
       setProjects(cached.projects);
       setError(null);
@@ -49,21 +54,24 @@ export function DivisionChooser() {
     if (cached?.projects.length) {
       setProjects(cached.projects);
     }
-    setLoading(!cached?.projects.length);
+    setLoading(forceRefresh || !cached?.projects.length);
     setError(null);
+    const stillCurrent = () => gen === loadGenRef.current;
     try {
       const api = window.electronAPI?.projects;
       if (!api?.listUnified) {
         // Fallback: Hub-only list when unified IPC missing
         const hubApi = window.electronAPI?.hub;
         if (!hubApi?.listAllocatedProjects) {
-          if (!cached?.projects.length) setProjects([]);
+          if (!stillCurrent()) return;
+          if (!previous.length) setProjects([]);
           setError('Projects unavailable in this environment');
           return;
         }
         const result = await hubApi.listAllocatedProjects(forceRefresh);
+        if (!stillCurrent()) return;
         if (!result.success) {
-          if (!cached?.projects.length) setProjects([]);
+          if (!previous.length) setProjects([]);
           setError(result.error || 'Failed to load projects');
           return;
         }
@@ -83,27 +91,29 @@ export function DivisionChooser() {
         return;
       }
       const result = await api.listUnified(forceRefresh);
-      if (!result.success && !(result.projects || []).length) {
-        if (!cached?.projects.length) setProjects([]);
-        setError(result.error || 'Failed to load projects');
-        return;
-      }
+      if (!stillCurrent()) return;
       const loaded = result.projects || [];
-      setProjects(loaded);
-      if (loaded.length > 0) writeProjectCatalogCache(loaded);
       const partial: string[] = [];
       if (result.hubError) partial.push(`Hub: ${result.hubError}`);
       if (result.launchpadError) partial.push(`LaunchPad: ${result.launchpadError}`);
-      if (!(result.projects || []).length) {
-        setError(partial.join(' · ') || 'No projects found for your account');
+      if (!loaded.length && (!result.success || partial.length > 0)) {
+        if (!previous.length) setProjects([]);
+        setError(partial.join(' · ') || result.error || 'Failed to load projects');
+        return;
+      }
+      setProjects(loaded);
+      if (loaded.length > 0 || forceRefresh) writeProjectCatalogCache(loaded);
+      if (!loaded.length) {
+        setError('No projects found for your account');
       } else if (partial.length) {
         setError(partial.join(' · '));
       }
     } catch (err) {
-      if (!cached?.projects.length) setProjects([]);
+      if (!stillCurrent()) return;
+      if (!previous.length) setProjects([]);
       setError(err instanceof Error ? err.message : 'Failed to load projects');
     } finally {
-      setLoading(false);
+      if (stillCurrent()) setLoading(false);
     }
   }, []);
 
@@ -157,10 +167,10 @@ export function DivisionChooser() {
   if (pickingClient) {
     return (
       <div className="mx-auto flex w-full max-w-lg min-h-0 flex-1 flex-col">
-        <div className="mb-4 flex shrink-0 items-center justify-between">
+        <div className="relative mb-4 flex shrink-0 items-center justify-center">
           <button
             type="button"
-            className="text-sm text-text-muted hover:text-text-primary"
+            className="absolute left-0 text-sm text-text-muted hover:text-text-primary"
             onClick={() => {
               setClientQuery('');
               setPickingClient(false);
@@ -169,9 +179,14 @@ export function DivisionChooser() {
             ← Back
           </button>
           <h2 className="text-sm font-medium text-text-primary">Choose a client</h2>
-          <span className="w-12" />
+          <CatalogRefreshButton
+            label="Refresh clients"
+            busy={loading}
+            onClick={() => void loadProjects(true)}
+            className="absolute right-0"
+          />
         </div>
-        {loading && (
+        {loading && clientGroups.length === 0 && (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-text-muted">
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading clients…
@@ -187,7 +202,10 @@ export function DivisionChooser() {
             No clients found — projects need a client_name from Hub.
           </p>
         )}
-        {!loading && clientGroups.length > 0 && (
+        {error && clientGroups.length > 0 && (
+          <p className="mb-2 text-center text-xs text-text-muted">{error}</p>
+        )}
+        {clientGroups.length > 0 && (
           <div className="flex min-h-0 flex-1 flex-col gap-2">
             <div className="relative shrink-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
@@ -234,10 +252,10 @@ export function DivisionChooser() {
   if (pickingProject) {
     return (
       <div className="mx-auto flex w-full max-w-lg min-h-0 flex-1 flex-col">
-        <div className="mb-4 flex shrink-0 items-center justify-between">
+        <div className="relative mb-4 flex shrink-0 items-center justify-center">
           <button
             type="button"
-            className="text-sm text-text-muted hover:text-text-primary"
+            className="absolute left-0 text-sm text-text-muted hover:text-text-primary"
             onClick={() => {
               setProjectQuery('');
               setPickingProject(false);
@@ -246,7 +264,12 @@ export function DivisionChooser() {
             ← Back
           </button>
           <h2 className="text-sm font-medium text-text-primary">Choose a project</h2>
-          <span className="w-12" />
+          <CatalogRefreshButton
+            label="Refresh projects"
+            busy={loading}
+            onClick={() => void loadProjects(true)}
+            className="absolute right-0"
+          />
         </div>
         {loading && projects.length === 0 && (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-text-muted">
@@ -370,6 +393,31 @@ export function DivisionChooser() {
         />
       </div>
     </div>
+  );
+}
+
+function CatalogRefreshButton({
+  label,
+  busy,
+  onClick,
+  className = '',
+}: {
+  label: string;
+  busy: boolean;
+  onClick: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      title={label}
+      aria-label={label}
+      className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-text-muted hover:bg-bg-tertiary hover:text-text-primary disabled:opacity-60 ${className}`}
+    >
+      <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+    </button>
   );
 }
 

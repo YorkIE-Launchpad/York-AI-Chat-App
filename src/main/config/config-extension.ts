@@ -56,6 +56,7 @@ const SAFE_TOP_LEVEL_KEYS = new Set<keyof AppConfig>([
   'maxTokens',
   'enableThinking',
   'desktopNotificationsEnabled',
+  'slackNotificationsEnabled',
   'sandboxEnabled',
   'memoryEnabled',
   'mcpWriteAccessEnabled',

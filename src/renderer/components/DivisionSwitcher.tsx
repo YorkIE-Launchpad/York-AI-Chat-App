@@ -6,6 +6,7 @@ import {
   Layers,
   Loader2,
   Folder,
+  RefreshCw,
   Search,
   Users,
 } from 'lucide-react';
@@ -76,6 +77,9 @@ export function DivisionSwitcher({
   const [clientQuery, setClientQuery] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
   const projectSearchRef = useRef<HTMLInputElement>(null);
+  const projectsRef = useRef(projects);
+  projectsRef.current = projects;
+  const loadGenRef = useRef(0);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -104,7 +108,9 @@ export function DivisionSwitcher({
 
   const loadProjects = useCallback(
     async (forceRefresh = false): Promise<UnifiedCompanyProject[]> => {
+      const gen = ++loadGenRef.current;
       const cached = forceRefresh ? null : readProjectCatalogCache();
+      const previous = forceRefresh ? projectsRef.current : (cached?.projects ?? []);
       if (cached?.fresh) {
         setProjects(cached.projects);
         setProjectsError(null);
@@ -114,22 +120,24 @@ export function DivisionSwitcher({
       if (cached?.projects.length) {
         setProjects(cached.projects);
       }
-      setLoadingProjects(!cached?.projects.length);
+      setLoadingProjects(forceRefresh || !cached?.projects.length);
       setProjectsError(null);
+      const stillCurrent = () => gen === loadGenRef.current;
       try {
         const api = window.electronAPI?.projects;
         if (!api?.listUnified) {
           const hubApi = window.electronAPI?.hub;
           if (!hubApi?.listAllocatedProjects) {
-            if (!cached?.projects.length) setProjects([]);
-            setProjectsError('Projects unavailable');
-            return cached?.projects ?? [];
+            if (stillCurrent() && !previous.length) setProjects([]);
+            if (stillCurrent()) setProjectsError('Projects unavailable');
+            return previous;
           }
           const result = await hubApi.listAllocatedProjects(forceRefresh);
+          if (!stillCurrent()) return previous;
           if (!result.success) {
-            if (!cached?.projects.length) setProjects([]);
+            if (!previous.length) setProjects([]);
             setProjectsError(result.error || 'Failed to load projects');
-            return cached?.projects ?? [];
+            return previous;
           }
           const mapped = (result.projects || []).map((p) => ({
             canonicalKey: `hub:${p.id}`,
@@ -147,28 +155,31 @@ export function DivisionSwitcher({
           return mapped;
         }
         const result = await api.listUnified(forceRefresh);
+        if (!stillCurrent()) return previous;
         const loaded = result.projects || [];
-        if (!loaded.length && cached?.projects.length && !result.success) {
-          setProjectsError(result.error || 'Failed to load projects');
-          return cached.projects;
-        }
-        setProjects(loaded);
-        if (loaded.length > 0) writeProjectCatalogCache(loaded);
         const partial: string[] = [];
         if (result.hubError) partial.push(`Hub: ${result.hubError}`);
         if (result.launchpadError) partial.push(`LaunchPad: ${result.launchpadError}`);
+        if (!loaded.length && (!result.success || partial.length > 0)) {
+          if (!previous.length) setProjects([]);
+          setProjectsError(partial.join(' · ') || result.error || 'Failed to load projects');
+          return previous;
+        }
+        setProjects(loaded);
+        if (loaded.length > 0 || forceRefresh) writeProjectCatalogCache(loaded);
         if (!loaded.length) {
-          setProjectsError(partial.join(' · ') || result.error || 'No projects');
+          setProjectsError('No projects');
         } else if (partial.length) {
           setProjectsError(partial.join(' · '));
         }
         return loaded;
       } catch (error) {
-        if (!cached?.projects.length) setProjects([]);
+        if (!stillCurrent()) return previous;
+        if (!previous.length) setProjects([]);
         setProjectsError(error instanceof Error ? error.message : 'Failed to load projects');
-        return cached?.projects ?? [];
+        return previous;
       } finally {
-        setLoadingProjects(false);
+        if (stillCurrent()) setLoadingProjects(false);
       }
     },
     []
@@ -503,17 +514,25 @@ export function DivisionSwitcher({
             </div>
           ) : pickingClient ? (
             <div className="flex max-h-80 flex-col py-1">
-              <div className="flex items-center justify-between px-3 py-2 text-xs text-text-muted">
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center px-3 py-2 text-xs text-text-muted">
                 <button
                   type="button"
-                  className="hover:text-text-primary"
+                  className="justify-self-start hover:text-text-primary"
                   onClick={() => setPickingClient(false)}
                 >
                   ← Back
                 </button>
                 <span>Clients</span>
+                <CatalogRefreshButton
+                  label="Refresh clients"
+                  busy={loadingProjects}
+                  onClick={() => void loadProjects(true)}
+                />
               </div>
-              {!loadingProjects && clientGroups.length > 0 && (
+              {projectsError && clientGroups.length > 0 && (
+                <p className="px-3 pb-1 text-xs text-text-muted">{projectsError}</p>
+              )}
+              {clientGroups.length > 0 && (
                 <div className="px-2 pb-2">
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
@@ -529,7 +548,7 @@ export function DivisionSwitcher({
                 </div>
               )}
               <div className="min-h-0 flex-1 overflow-y-auto">
-                {loadingProjects && (
+                {loadingProjects && clientGroups.length === 0 && (
                   <div className="flex items-center gap-2 px-3 py-3 text-xs text-text-muted">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Loading…
@@ -543,32 +562,31 @@ export function DivisionSwitcher({
                     No clients found — projects need a client_name from Hub.
                   </p>
                 )}
-                {!loadingProjects &&
-                  visibleClientGroups.map((group) => (
-                    <button
-                      key={group.canonicalKey}
-                      type="button"
-                      className={`w-full px-3 py-2 text-left hover:bg-bg-secondary ${
-                        activeDivision?.kind === 'client' &&
-                        activeDivision.canonicalKey === group.canonicalKey
-                          ? 'bg-bg-secondary'
-                          : ''
-                      }`}
-                      onClick={() => selectClient(group)}
-                    >
-                      <div className="truncate text-sm font-medium text-text-primary">
-                        {group.clientName}
-                      </div>
-                      <div className="truncate text-xs text-text-muted">
-                        {group.projects.length} project{group.projects.length === 1 ? '' : 's'} ·{' '}
-                        {group.projects
-                          .slice(0, 3)
-                          .map((p) => p.name)
-                          .join(', ')}
-                        {group.projects.length > 3 ? '…' : ''}
-                      </div>
-                    </button>
-                  ))}
+                {visibleClientGroups.map((group) => (
+                  <button
+                    key={group.canonicalKey}
+                    type="button"
+                    className={`w-full px-3 py-2 text-left hover:bg-bg-secondary ${
+                      activeDivision?.kind === 'client' &&
+                      activeDivision.canonicalKey === group.canonicalKey
+                        ? 'bg-bg-secondary'
+                        : ''
+                    }`}
+                    onClick={() => selectClient(group)}
+                  >
+                    <div className="truncate text-sm font-medium text-text-primary">
+                      {group.clientName}
+                    </div>
+                    <div className="truncate text-xs text-text-muted">
+                      {group.projects.length} project{group.projects.length === 1 ? '' : 's'} ·{' '}
+                      {group.projects
+                        .slice(0, 3)
+                        .map((p) => p.name)
+                        .join(', ')}
+                      {group.projects.length > 3 ? '…' : ''}
+                    </div>
+                  </button>
+                ))}
                 {!loadingProjects &&
                   clientGroups.length > 0 &&
                   visibleClientGroups.length === 0 && (
@@ -578,15 +596,20 @@ export function DivisionSwitcher({
             </div>
           ) : pickingProject ? (
             <div className="flex max-h-80 flex-col py-1">
-              <div className="flex items-center justify-between px-3 py-2 text-xs text-text-muted">
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center px-3 py-2 text-xs text-text-muted">
                 <button
                   type="button"
-                  className="hover:text-text-primary"
+                  className="justify-self-start hover:text-text-primary"
                   onClick={() => setPickingProject(false)}
                 >
                   ← Back
                 </button>
                 <span>Company projects</span>
+                <CatalogRefreshButton
+                  label="Refresh projects"
+                  busy={loadingProjects}
+                  onClick={() => void loadProjects(true)}
+                />
               </div>
               {projects.length > 0 && (
                 <div className="px-2 pb-2">
@@ -672,6 +695,29 @@ export function DivisionSwitcher({
         </div>
       )}
     </div>
+  );
+}
+
+function CatalogRefreshButton({
+  label,
+  busy,
+  onClick,
+}: {
+  label: string;
+  busy: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      title={label}
+      aria-label={label}
+      className="inline-flex h-6 w-6 items-center justify-center justify-self-end rounded text-text-muted hover:bg-bg-secondary hover:text-text-primary disabled:opacity-60"
+    >
+      <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+    </button>
   );
 }
 

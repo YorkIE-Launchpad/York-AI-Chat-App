@@ -44,6 +44,7 @@ const SLACK_SCOPES = [
   'users:read',
   'users:read.email',
   'chat:write',
+  'im:write',
 ];
 /** Zoom General App scopes for identity, live meetings, and RTMS start. */
 const ZOOM_SCOPES = [

@@ -232,6 +232,12 @@ export interface AppConfig {
   desktopNotificationsEnabled: boolean;
 
   /**
+   * Slack DM copy of NotifyUser notices, using the connected Slack account.
+   * Default true. The user can turn this off in Settings.
+   */
+  slackNotificationsEnabled: boolean;
+
+  /**
    * User profile instructions injected as MUST rules into main chat and
    * child/subagent system prompts. Empty string = unset.
    */
@@ -307,6 +313,7 @@ const DIRECT_READ_KEYS = new Set<keyof AppConfig>([
   'matterEnabled',
   'enableThinking',
   'desktopNotificationsEnabled',
+  'slackNotificationsEnabled',
   'autoModelPreference',
   'profileDosPrompt',
   'profileDontsPrompt',
@@ -347,6 +354,7 @@ export const EXPORTABLE_FIELDS: (keyof AppConfig)[] = [
   'enableDevLogs',
   'enableThinking',
   'desktopNotificationsEnabled',
+  'slackNotificationsEnabled',
   'memoryEnabled',
   'superContextMode',
   'jevEnabled',
@@ -399,6 +407,7 @@ export const FIELD_VALIDATORS: Record<string, (v: unknown) => boolean> = {
   sandboxEnabled: (v) => typeof v === 'boolean',
   enableThinking: (v) => typeof v === 'boolean',
   desktopNotificationsEnabled: (v) => typeof v === 'boolean',
+  slackNotificationsEnabled: (v) => typeof v === 'boolean',
   memoryEnabled: (v) => typeof v === 'boolean',
   superContextMode: (v) => v === 'off' || v === 'cold_intent' || v === 'always',
   mcpWriteAccessEnabled: (v) => typeof v === 'boolean',
@@ -585,6 +594,7 @@ const defaultConfig: AppConfig = {
   voiceButtons: { ...DEFAULT_VOICE_BUTTONS_CONFIG },
   enableThinking: false,
   desktopNotificationsEnabled: true,
+  slackNotificationsEnabled: true,
   profileDosPrompt: '',
   profileDontsPrompt: '',
   profileCustomPrompt: '',
@@ -1431,6 +1441,10 @@ export class ConfigStore {
         raw.desktopNotificationsEnabled,
         defaultConfig.desktopNotificationsEnabled
       ),
+      slackNotificationsEnabled: toBoolean(
+        raw.slackNotificationsEnabled,
+        defaultConfig.slackNotificationsEnabled
+      ),
       autoModelPreference: normalizeAutoModelPreference(raw.autoModelPreference),
       profileDosPrompt:
         typeof raw.profileDosPrompt === 'string'
@@ -1600,6 +1614,7 @@ export class ConfigStore {
             key === 'meetingsEnabled' ||
             key === 'enableThinking' ||
             key === 'desktopNotificationsEnabled' ||
+            key === 'slackNotificationsEnabled' ||
             key === 'isConfigured') &&
           typeof rawValue !== 'boolean'
         ) {
@@ -1878,6 +1893,10 @@ export class ConfigStore {
         updates.desktopNotificationsEnabled !== undefined
           ? Boolean(updates.desktopNotificationsEnabled)
           : current.desktopNotificationsEnabled,
+      slackNotificationsEnabled:
+        updates.slackNotificationsEnabled !== undefined
+          ? Boolean(updates.slackNotificationsEnabled)
+          : current.slackNotificationsEnabled,
       superContextMode:
         updates.superContextMode !== undefined
           ? updates.superContextMode

@@ -45,6 +45,7 @@ const makeConfig = (overrides: Partial<AppConfig> = {}): AppConfig => ({
   memoryRuntime: emptyMemoryRuntime,
   enableThinking: false,
   desktopNotificationsEnabled: true,
+  slackNotificationsEnabled: true,
   isConfigured: true,
   ...overrides,
 });

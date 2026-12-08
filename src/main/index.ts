@@ -253,6 +253,7 @@ import { createScheduledTaskStore } from './schedule/scheduled-task-store';
 import { executeScheduledTask } from './schedule/execute-scheduled-task';
 import { MatterService } from './matter/matter-service';
 import { setMatterSlackAlerter } from './matter/matter-notifications';
+import { sendSlackUserNotification } from './notifications/slack-user-notify';
 import {
   consumeLaunchDeepLinkArgv,
   flushPendingMatterDeepLink,
@@ -783,10 +784,11 @@ function isChatWindowBeingWatched(): boolean {
 
 function createNotifyUserExtension(): NotifyUserExtension {
   return new NotifyUserExtension({
-    isEnabled: () => configStore.get('desktopNotificationsEnabled') !== false,
+    isDesktopEnabled: () => configStore.get('desktopNotificationsEnabled') !== false,
+    isSlackEnabled: () => configStore.get('slackNotificationsEnabled') !== false,
     isUserWatching: (sessionId) => isUserWatchingSession(sessionId, isChatWindowBeingWatched()),
     isLoopRunning: (sessionId) => Boolean(chatLoopManager?.status(sessionId)),
-    show: ({ sessionId, title, body, level }) => {
+    showDesktop: ({ sessionId, title, body, level }) => {
       const noticeBody = truncateNotifyBody(body);
       showOsNotification({
         tag: 'Chat',
@@ -801,6 +803,33 @@ function createNotifyUserExtension(): NotifyUserExtension {
         type: 'chat.notification',
         payload: { sessionId, title, body: noticeBody, level },
       });
+    },
+    sendSlack: async ({ title, body }) => {
+      try {
+        const result = await sendSlackUserNotification(
+          { title, body },
+          {
+            auth: {
+              isConnected: () => connectorManager.isConnected('slack'),
+              getAccountId: () => connectorManager.getAccountId('slack'),
+              getToken: async () => {
+                const record = await connectorManager.ensureFreshAccessToken('slack');
+                return { accessToken: record.accessToken, scope: record.scope ?? [] };
+              },
+            },
+          }
+        );
+        if (result.status === 'failed') {
+          logWarn(
+            '[NotifyUser] Slack notification failed',
+            result.reconnect ? 'reconnect Slack to allow direct messages' : ''
+          );
+        }
+        return result;
+      } catch (error) {
+        logWarn('[NotifyUser] Slack notification failed', error);
+        return { status: 'failed' };
+      }
     },
   });
 }

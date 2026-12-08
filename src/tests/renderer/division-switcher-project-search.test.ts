@@ -21,4 +21,14 @@ describe('workspace dropdown project search', () => {
     expect(switcher).toContain('No matching projects');
     expect(switcher).toContain('projectQuery');
   });
+
+  it('lets the user refresh cached project and client lists', () => {
+    const switcher = readSrc('renderer/components/DivisionSwitcher.tsx');
+    const chooser = readSrc('renderer/components/DivisionChooser.tsx');
+    for (const source of [switcher, chooser]) {
+      expect(source).toContain('Refresh projects');
+      expect(source).toContain('Refresh clients');
+      expect(source).toContain('loadProjects(true)');
+    }
+  });
 });
