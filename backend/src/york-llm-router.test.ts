@@ -149,6 +149,40 @@ describe('York LLM router', () => {
     for (const res of pendingUpstream) res.end();
   });
 
+  it('keeps a queued stream alive before a slot opens', async () => {
+    const previous = process.env.YORK_SSE_KEEPALIVE_MS;
+    process.env.YORK_SSE_KEEPALIVE_MS = '40';
+    const held = await queue.acquire();
+    const hitsBefore = upstreamHits;
+    const chunks: string[] = [];
+    const body = JSON.stringify({ model: 'm', stream: true, messages: [] });
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: proxyPort,
+        path: '/york-llm/v1/chat/completions',
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(body),
+        },
+      },
+      (res) => {
+        assert.equal(res.statusCode, 200);
+        assert.match(String(res.headers['content-type'] || ''), /text\/event-stream/);
+        res.on('data', (chunk) => chunks.push(chunk.toString('utf8')));
+      }
+    );
+    req.end(body);
+    await waitFor(() => chunks.join('').includes(': ping'), 'queued sse keepalive');
+    assert.equal(upstreamHits, hitsBefore);
+    req.destroy();
+    held();
+    await waitFor(() => queue.snapshot().waitingCount === 0, 'queued request to leave');
+    if (previous === undefined) delete process.env.YORK_SSE_KEEPALIVE_MS;
+    else process.env.YORK_SSE_KEEPALIVE_MS = previous;
+  });
+
   it('does not queue model listing', async () => {
     const held = await queue.acquire();
     const status = await new Promise<number>((resolve, reject) => {

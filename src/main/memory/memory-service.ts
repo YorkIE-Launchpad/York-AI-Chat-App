@@ -46,6 +46,7 @@ import {
   saveJsonFile,
 } from './memory-utils';
 import { createMemoryTools } from './memory-tools';
+import { mergeMemoryDirectory, type MemoryMergeStats } from './memory-merge';
 import type { ConnectorId } from '../connectors/connector-types';
 import { isYorkLlmBaseUrl } from '../../shared/york-llm-config';
 import {
@@ -551,6 +552,31 @@ export class MemoryService {
         : undefined,
       topSourceWorkspaces: visibleSources,
     };
+  }
+
+  memoryFilePaths(): {
+    coreFilePath: string;
+    experienceFilePath: string;
+    stateFilePath: string;
+  } {
+    const paths = this.getPaths();
+    return {
+      coreFilePath: paths.coreFilePath,
+      experienceFilePath: paths.experienceFilePath,
+      stateFilePath: paths.stateFilePath,
+    };
+  }
+
+  /** Add missing memory from an extracted backup directory. Local memory wins. */
+  mergeImportedMemory(importedDir: string): MemoryMergeStats {
+    return mergeMemoryDirectory(
+      {
+        core: this.getCoreStore(),
+        experience: this.getExperienceStore(),
+        state: this.getStateStore(),
+      },
+      importedDir
+    );
   }
 
   listFiles(): MemoryDebugFileInfo[] {

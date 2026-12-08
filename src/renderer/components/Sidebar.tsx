@@ -922,7 +922,29 @@ export function Sidebar() {
     try {
       const result = await importSession();
       if (result.cancelled) return;
-      if (result.success && result.session) {
+      if (result.success && result.source === 'york-backup') {
+        const imported = result.importedCount ?? 0;
+        const skipped = result.skippedCount ?? 0;
+        const parts = [`Imported ${imported} ${imported === 1 ? 'chat' : 'chats'}.`];
+        if (skipped > 0) {
+          parts.push(`Skipped ${skipped} already on this machine.`);
+        }
+        if (result.memoryMerged) {
+          parts.push(
+            result.memoryChanged
+              ? 'Missing memory entries were added.'
+              : 'Existing memory was left unchanged.'
+          );
+        }
+        if (result.error) {
+          parts.push(result.error);
+        }
+        setGlobalNotice({
+          id: `notice-import-${Date.now()}`,
+          type: 'success',
+          message: parts.join(' '),
+        });
+      } else if (result.success && result.session) {
         const count = result.importedCount || result.sessions?.length || 1;
         setGlobalNotice({
           id: `notice-import-${Date.now()}`,

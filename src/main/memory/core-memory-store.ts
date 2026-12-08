@@ -210,6 +210,88 @@ export class CoreMemoryStore {
     return coreMemoryToPromptBlock(this.peek(scope)?.memory ?? {});
   }
 
+  /**
+   * Add keys this scope does not already have. Local values and forgotten keys
+   * stay. Existing entries are never dropped to make room for imported ones.
+   */
+  mergeMissingFromFile(raw: unknown): { added: number; skipped: number } {
+    let added = 0;
+    let skipped = 0;
+    if (!raw || typeof raw !== 'object') {
+      return { added, skipped };
+    }
+    const file = raw as Record<string, unknown>;
+    if (file['version'] !== 3 || typeof file['scopes'] !== 'object' || file['scopes'] === null) {
+      return { added, skipped };
+    }
+
+    let changed = false;
+    for (const [scope, value] of Object.entries(file['scopes'] as Record<string, unknown>)) {
+      const scopeKey = scope.trim();
+      if (!scopeKey || typeof value !== 'object' || value === null) {
+        continue;
+      }
+      const incoming = value as Record<string, unknown>;
+      const importedEntries = normalizeValues(incoming['entries']);
+      const importedWritten = normalizeValues(incoming['written']);
+      const importedForgotten = normalizeKeys(incoming['forgotten']);
+      let bucket = this.peek(scopeKey);
+
+      for (const forgottenKey of importedForgotten) {
+        if (bucket && Object.prototype.hasOwnProperty.call(bucket.memory, forgottenKey)) {
+          skipped += 1;
+          continue;
+        }
+        if (!bucket) {
+          bucket = this.bucket(scopeKey);
+        }
+        if (!bucket.forgotten.has(forgottenKey)) {
+          bucket.forgotten.add(forgottenKey);
+          changed = true;
+        }
+      }
+
+      const keys = new Set([...Object.keys(importedEntries), ...Object.keys(importedWritten)]);
+      for (const combinedKey of keys) {
+        const text = importedWritten[combinedKey] ?? importedEntries[combinedKey];
+        if (!text) {
+          continue;
+        }
+        if (!bucket) {
+          bucket = this.peek(scopeKey);
+        }
+        if (bucket?.forgotten.has(combinedKey)) {
+          skipped += 1;
+          continue;
+        }
+        if (bucket && Object.prototype.hasOwnProperty.call(bucket.memory, combinedKey)) {
+          skipped += 1;
+          continue;
+        }
+        const size = bucket ? Object.keys(bucket.memory).length : 0;
+        if (size >= this.maxItems) {
+          skipped += 1;
+          continue;
+        }
+        if (!bucket) {
+          bucket = this.bucket(scopeKey);
+        }
+        bucket.memory[combinedKey] = text;
+        if (Object.prototype.hasOwnProperty.call(importedWritten, combinedKey)) {
+          bucket.written[combinedKey] = text;
+          bucket.forgotten.delete(combinedKey);
+        }
+        added += 1;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.save();
+    }
+    return { added, skipped };
+  }
+
   save(): void {
     const scopes: Record<string, CoreMemoryScopeFile> = {};
     for (const [scope, bucket] of this.scopes) {

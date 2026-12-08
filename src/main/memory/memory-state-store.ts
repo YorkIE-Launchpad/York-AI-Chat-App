@@ -32,6 +32,15 @@ export class MemorySessionStateStore {
     this.save();
   }
 
+  /** Keep an existing record. Does not save. */
+  setIfMissing(record: MemorySessionStateRecord): boolean {
+    if (!record?.sessionId || this.state.sessions[record.sessionId]) {
+      return false;
+    }
+    this.state.sessions[record.sessionId] = record;
+    return true;
+  }
+
   delete(sessionId: string): void {
     if (this.state.sessions[sessionId]) {
       delete this.state.sessions[sessionId];

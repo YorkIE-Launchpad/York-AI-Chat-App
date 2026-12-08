@@ -279,10 +279,38 @@ contextBridge.exposeInMainWorld('electronAPI', {
       session?: Session;
       sessions?: Session[];
       importedCount?: number;
+      skippedCount?: number;
+      memoryMerged?: boolean;
+      memoryPresent?: boolean;
+      memoryChanged?: boolean;
       source?: string;
       error?: string;
       cancelled?: boolean;
     }> => ipcRenderer.invoke('session.import'),
+    exportAll: (options?: {
+      includeMemory?: boolean;
+    }): Promise<{
+      success: boolean;
+      path?: string;
+      chatCount?: number;
+      includesMemory?: boolean;
+      error?: string;
+      cancelled?: boolean;
+    }> => ipcRenderer.invoke('session.exportAll', options),
+    importAll: (options?: {
+      includeMemory?: boolean;
+    }): Promise<{
+      success: boolean;
+      sessions?: Session[];
+      importedCount?: number;
+      skippedCount?: number;
+      memoryPresent?: boolean;
+      memoryMerged?: boolean;
+      memoryChanged?: boolean;
+      source?: string;
+      error?: string;
+      cancelled?: boolean;
+    }> => ipcRenderer.invoke('session.importAll', options),
   },
 
   collab: {
@@ -1535,6 +1563,30 @@ declare global {
           session?: Session;
           sessions?: Session[];
           importedCount?: number;
+          skippedCount?: number;
+          memoryMerged?: boolean;
+          memoryPresent?: boolean;
+          memoryChanged?: boolean;
+          source?: string;
+          error?: string;
+          cancelled?: boolean;
+        }>;
+        exportAll: (options?: { includeMemory?: boolean }) => Promise<{
+          success: boolean;
+          path?: string;
+          chatCount?: number;
+          includesMemory?: boolean;
+          error?: string;
+          cancelled?: boolean;
+        }>;
+        importAll: (options?: { includeMemory?: boolean }) => Promise<{
+          success: boolean;
+          sessions?: Session[];
+          importedCount?: number;
+          skippedCount?: number;
+          memoryPresent?: boolean;
+          memoryMerged?: boolean;
+          memoryChanged?: boolean;
           source?: string;
           error?: string;
           cancelled?: boolean;

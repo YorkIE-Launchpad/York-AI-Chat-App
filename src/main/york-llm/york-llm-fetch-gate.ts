@@ -7,7 +7,14 @@
  *
  * Concurrency is now gated at the agent-turn / one-shot level instead
  * (see `acquireYorkLlmSlot` in agent-runner + sdk-one-shot).
+ *
+ * The OpenAI SDK still aborts a stream at 10 minutes even while tokens are
+ * arriving. York turns legitimately run longer; the agent activity timeout
+ * (and its AbortSignal) is the real cap.
  */
+
+import OpenAI from 'openai';
+import { YORK_LLM_PROMPT_TIMEOUT_MS } from '../../shared/york-llm-config';
 
 type FetchFn = typeof fetch;
 
@@ -15,7 +22,7 @@ let installed = false;
 let originalFetch: FetchFn | null = null;
 
 export function installYorkLlmFetchGate(_fetchImpl: FetchFn = globalThis.fetch): void {
-  // No-op: keep API so startup still calls it safely.
+  OpenAI.DEFAULT_TIMEOUT = YORK_LLM_PROMPT_TIMEOUT_MS;
   installed = true;
 }
 

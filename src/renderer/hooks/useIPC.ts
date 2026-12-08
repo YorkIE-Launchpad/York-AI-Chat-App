@@ -1577,6 +1577,10 @@ export function useIPC() {
     session?: Session;
     sessions?: Session[];
     importedCount?: number;
+    skippedCount?: number;
+    memoryMerged?: boolean;
+    memoryPresent?: boolean;
+    memoryChanged?: boolean;
     source?: string;
     error?: string;
     cancelled?: boolean;
@@ -1595,6 +1599,20 @@ export function useIPC() {
         : result.session
           ? [result.session]
           : [];
+    if (result.source === 'york-backup') {
+      for (const session of sessions) {
+        const existing = useAppStore.getState().sessions.some((s) => s.id === session.id);
+        if (!existing) {
+          addSession(session);
+        }
+      }
+      return {
+        ...result,
+        sessions,
+        session: sessions[sessions.length - 1],
+        importedCount: result.importedCount ?? sessions.length,
+      };
+    }
     if (sessions.length === 0) {
       return { success: false, error: result.error || 'Import failed' };
     }

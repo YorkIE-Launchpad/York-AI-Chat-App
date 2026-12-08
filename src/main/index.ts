@@ -6085,6 +6085,118 @@ ipcMain.handle('logs.export', async () => {
   }
 });
 
+function sessionBackupDeps() {
+  return {
+    listSessions: () => sessionManager!.listSessions(),
+    getMessages: (id: string) => sessionManager!.getMessages(id),
+    getTraceSteps: (id: string) => sessionManager!.getTraceSteps(id),
+    appVersion: app.getVersion(),
+    readMemoryFiles: () => memoryService?.memoryFilePaths() ?? null,
+    restoreSession: (
+      payload: import('./session/session-transfer').ChatExportPayload,
+      attachmentFiles: Map<string, Buffer>,
+      options: { cwd?: string }
+    ) => sessionManager!.restoreSessionFromPayload(payload, attachmentFiles, options),
+    mergeMemory: (dir: string) => {
+      if (!memoryService) {
+        throw new Error('Memory service not initialized');
+      }
+      return memoryService.mergeImportedMemory(dir);
+    },
+  };
+}
+
+function withBackupExtension(filePath: string): string {
+  const lower = filePath.toLowerCase();
+  if (lower.endsWith('.yorkbackup') || lower.endsWith('.zip')) {
+    return filePath;
+  }
+  return `${filePath}.yorkbackup`;
+}
+
+ipcMain.handle('session.exportAll', async (_event, options?: { includeMemory?: boolean }) => {
+  try {
+    if (!sessionManager) {
+      return { success: false, error: 'Session manager not initialized' };
+    }
+    const includeMemory = options?.includeMemory === true;
+    if (includeMemory && !memoryService) {
+      return { success: false, error: 'Memory service not initialized' };
+    }
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const result = await dialog.showSaveDialog(mainWindow!, {
+      title: 'Export All Chats',
+      defaultPath: `york-chats-${stamp}.yorkbackup`,
+      filters: [
+        { name: 'York Backup', extensions: ['yorkbackup'] },
+        { name: 'ZIP Archive', extensions: ['zip'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (result.canceled || !result.filePath) {
+      return { success: false, error: 'User cancelled', cancelled: true };
+    }
+
+    const { exportAllSessionsToPath } = await import('./session/session-backup');
+    return await exportAllSessionsToPath(
+      sessionBackupDeps(),
+      withBackupExtension(result.filePath),
+      {
+        includeMemory,
+      }
+    );
+  } catch (error) {
+    logError('[Session] Error exporting all chats:', error);
+    return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  }
+});
+
+ipcMain.handle('session.importAll', async (_event, options?: { includeMemory?: boolean }) => {
+  try {
+    if (!sessionManager) {
+      return { success: false, error: 'Session manager not initialized' };
+    }
+    const openResult = await dialog.showOpenDialog(mainWindow!, {
+      title: 'Import Chats',
+      properties: ['openFile'],
+      filters: [
+        { name: 'York Backup', extensions: ['yorkbackup', 'zip'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (openResult.canceled || !openResult.filePaths[0]) {
+      return { success: false, error: 'User cancelled', cancelled: true };
+    }
+
+    const { importAllSessionsFromPath } = await import('./session/session-backup');
+    const imported = await importAllSessionsFromPath(sessionBackupDeps(), openResult.filePaths[0], {
+      cwd: getWorkingDir() || undefined,
+      includeMemory: options?.includeMemory === true,
+    });
+    if (!imported.recognized) {
+      return {
+        success: false,
+        error: imported.error || 'Unrecognized backup. Use a .yorkbackup file.',
+      };
+    }
+    return {
+      success: imported.success,
+      error: imported.error,
+      sessions: imported.sessions,
+      importedCount: imported.importedCount,
+      skippedCount: imported.skippedCount,
+      memoryPresent: imported.memoryPresent,
+      memoryMerged: imported.memoryMerged,
+      memoryChanged: imported.memoryChanged,
+      source: 'york-backup',
+    };
+  } catch (error) {
+    logError('[Session] Error importing all chats:', error);
+    return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  }
+});
+
 ipcMain.handle('session.export', async (_event, sessionId: string) => {
   try {
     if (!sessionManager) {
@@ -6449,9 +6561,10 @@ ipcMain.handle('session.import', async () => {
       filters: [
         {
           name: 'Chat exports',
-          extensions: ['yorkchat', 'zip', 'json', 'md', 'markdown', 'txt', 'pdf'],
+          extensions: ['yorkchat', 'yorkbackup', 'zip', 'json', 'md', 'markdown', 'txt', 'pdf'],
         },
         { name: 'York Chat', extensions: ['yorkchat', 'zip'] },
+        { name: 'York Backup', extensions: ['yorkbackup', 'zip'] },
         { name: 'ChatGPT / Claude JSON', extensions: ['json', 'zip'] },
         { name: 'Transcript', extensions: ['md', 'markdown', 'txt', 'pdf'] },
         { name: 'All Files', extensions: ['*'] },
@@ -6483,6 +6596,34 @@ ipcMain.handle('session.import', async () => {
         importedCount: sessions.length,
         source: external.source,
       };
+    }
+
+    if (lower.endsWith('.yorkbackup') || lower.endsWith('.zip') || lower.endsWith('.yorkchat')) {
+      const { importAllSessionsFromPath } = await import('./session/session-backup');
+      const backupResult = await importAllSessionsFromPath(sessionBackupDeps(), sourcePath, {
+        cwd,
+        includeMemory: true,
+      });
+      if (backupResult.recognized || lower.endsWith('.yorkbackup')) {
+        if (!backupResult.recognized) {
+          return {
+            success: false,
+            error: backupResult.error || 'Invalid York backup',
+          };
+        }
+        return {
+          success: backupResult.success,
+          error: backupResult.error,
+          session: backupResult.sessions[0],
+          sessions: backupResult.sessions,
+          importedCount: backupResult.importedCount,
+          skippedCount: backupResult.skippedCount,
+          memoryMerged: backupResult.memoryMerged,
+          memoryPresent: backupResult.memoryPresent,
+          memoryChanged: backupResult.memoryChanged,
+          source: 'york-backup',
+        };
+      }
     }
 
     const looksLikeYorkPackage = lower.endsWith('.yorkchat') || lower.endsWith('.zip');

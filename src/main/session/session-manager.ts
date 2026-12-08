@@ -637,6 +637,7 @@ export class SessionManager {
       autoApproveToolPermissions?: boolean;
       skillsDisabled?: boolean;
       kind?: 'chat' | 'brainstorm';
+      id?: string;
     }
   ): Session {
     const now = Date.now();
@@ -664,7 +665,9 @@ export class SessionManager {
       clientName: options?.clientName,
       clientProjectIds: options?.clientProjectIds,
     });
-    const sessionId = uuidv4();
+    const requestedId = options?.id?.trim();
+    const sessionId =
+      requestedId && /^[a-zA-Z0-9._:-]{1,128}$/.test(requestedId) ? requestedId : uuidv4();
     if (autoApproveToolPermissions) {
       rememberAutoApproveToolPermissions(sessionId);
     }
@@ -992,14 +995,106 @@ export class SessionManager {
     session.pinned = false;
 
     this.saveSession(session);
+    this.writeImportedHistory(session, payload, attachmentFiles, false);
 
+    log(
+      '[SessionManager] Imported session',
+      session.id,
+      'with',
+      this.messageCache.get(session.id)?.length ?? 0,
+      'messages'
+    );
+    return session;
+  }
+
+  /**
+   * Restore a backup chat under its original id.
+   * Chats that already exist are left untouched.
+   */
+  restoreSessionFromPayload(
+    payload: ChatExportPayload,
+    attachmentFiles: Map<string, Buffer>,
+    options: { cwd?: string } = {}
+  ): { session: Session; skipped: boolean } {
+    const sourceId = payload.session.id?.trim() ?? '';
+    const canRestoreId = /^[a-zA-Z0-9._:-]{1,128}$/.test(sourceId);
+    if (!canRestoreId) {
+      return {
+        session: this.importSessionFromPayload(payload, attachmentFiles, options),
+        skipped: false,
+      };
+    }
+
+    const existing = this.loadSession(sourceId);
+    if (existing) {
+      return { session: existing, skipped: true };
+    }
+
+    const envCwd = process.env.YORK_IE_WORKDIR || process.env.WORKDIR || process.env.DEFAULT_CWD;
+    const effectiveCwd = options.cwd || configStore.get('defaultWorkdir') || envCwd || undefined;
+    const session = this.createSession(
+      payload.session.title || 'Imported chat',
+      effectiveCwd,
+      payload.session.allowedTools,
+      payload.session.memoryEnabled,
+      {
+        id: sourceId,
+        model: payload.session.model,
+        division: payload.session.division,
+        hubProjectId: payload.session.hubProjectId,
+        hubProjectName: payload.session.hubProjectName,
+        launchpadProjectId: payload.session.launchpadProjectId,
+        launchpadProjectName: payload.session.launchpadProjectName,
+        folderId: payload.session.folderId,
+        folderName: payload.session.folderName,
+        canonicalKey: payload.session.canonicalKey,
+        kind: payload.session.kind === 'brainstorm' ? 'brainstorm' : 'chat',
+      }
+    );
+    session.claudeSessionId = undefined;
+    session.openaiThreadId = undefined;
+    session.collabRoomId = null;
+    session.collabRole = null;
+    session.status = 'idle';
+    session.pinned = payload.session.pinned === true;
+    if (typeof payload.session.createdAt === 'number') {
+      session.createdAt = payload.session.createdAt;
+    }
+    if (typeof payload.session.updatedAt === 'number') {
+      session.updatedAt = payload.session.updatedAt;
+    }
+
+    this.saveSession(session);
+    this.writeImportedHistory(session, payload, attachmentFiles, true);
+    log(
+      '[SessionManager] Restored session',
+      session.id,
+      'with',
+      this.messageCache.get(session.id)?.length ?? 0,
+      'messages'
+    );
+    return { session, skipped: false };
+  }
+
+  private writeImportedHistory(
+    session: Session,
+    payload: ChatExportPayload,
+    attachmentFiles: Map<string, Buffer>,
+    preserveMessageIds: boolean
+  ): void {
     const tmpDir = this.ensureSessionTmpDir(session);
-
     const importedMessages: Message[] = [];
+    const usedMessageIds = new Set<string>();
 
     for (const original of payload.messages) {
       if (!original || typeof original !== 'object') continue;
-      const newMessageId = uuidv4();
+      const requestedId = typeof original.id === 'string' ? original.id.trim() : '';
+      const idIsFree =
+        Boolean(requestedId) &&
+        !usedMessageIds.has(requestedId) &&
+        !this.db.messages.getById?.(requestedId);
+      const messageId = preserveMessageIds && idIsFree ? requestedId : uuidv4();
+      usedMessageIds.add(messageId);
 
       const content = this.stageImportedAttachments(
         Array.isArray(original.content) ? original.content : [],
@@ -1008,7 +1103,7 @@ export class SessionManager {
       );
 
       const message: Message = {
-        id: newMessageId,
+        id: messageId,
         sessionId: session.id,
         role: original.role === 'assistant' || original.role === 'system' ? original.role : 'user',
         content,
@@ -1063,15 +1158,6 @@ export class SessionManager {
       };
       this.saveTraceStep(session.id, step);
     }
-
-    log(
-      '[SessionManager] Imported session',
-      session.id,
-      'with',
-      importedMessages.length,
-      'messages'
-    );
-    return session;
   }
 
   private stageImportedAttachments(

@@ -1,6 +1,7 @@
 import express, { type Request, type Response } from 'express';
 import { proxyToProvider, type ProviderTarget } from './proxy.js';
 import { logError } from './safe-log.js';
+import { beginSseResponse, stopSseKeepalive } from './sse-keepalive.js';
 import { YorkLlmQueue, YorkLlmQueueAbortedError } from './york-llm-queue.js';
 
 export const DEFAULT_YORK_LLM_UPSTREAM_ORIGIN = 'http://llm.yorkdevs.link:2222';
@@ -50,13 +51,21 @@ async function proxyWithSlot(
   };
   res.on('close', onClose);
 
+  // Streaming clients time out when the queue (or llama.cpp prefill) produces
+  // no bytes. Commit the SSE response now so keepalives start during the wait.
+  if (bodyRequestsStream(req)) beginSseResponse(res);
+
   let release: (() => void) | undefined;
   try {
     release = await queue.acquire(clientGone.signal);
   } catch (err) {
     res.off('close', onClose);
+    stopSseKeepalive(res);
     if (!(err instanceof YorkLlmQueueAbortedError)) logError('[york-llm] queue error:', err);
-    if (!res.headersSent && !res.writableEnded) res.status(499).end();
+    if (!res.writableEnded) {
+      if (!res.headersSent) res.status(499).end();
+      else res.end();
+    }
     return;
   }
 
@@ -65,7 +74,19 @@ async function proxyWithSlot(
   } catch (err) {
     logError('[york-llm] proxy error:', err);
   } finally {
+    stopSseKeepalive(res);
     res.off('close', onClose);
     release();
+  }
+}
+
+function bodyRequestsStream(req: Request): boolean {
+  const body = req.body;
+  if (!Buffer.isBuffer(body) || body.length === 0) return false;
+  try {
+    const parsed = JSON.parse(body.toString('utf8')) as { stream?: unknown };
+    return parsed.stream === true;
+  } catch {
+    return false;
   }
 }

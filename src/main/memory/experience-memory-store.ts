@@ -288,6 +288,34 @@ export class ExperienceMemoryStore {
     return session;
   }
 
+  /** Insert a session that is not already stored. Does not save. */
+  insertIfMissing(session: SessionMemoryItem, chunks: ChunkMemoryItem[]): boolean {
+    if (this.sessionIndex.has(session.sessionId)) {
+      return false;
+    }
+    const used = new Set(this.chunks.map((chunk) => chunk.id));
+    const nextChunks = chunks.map((chunk) => {
+      let id = chunk.id;
+      if (!id || used.has(id)) {
+        id = randomUUID();
+      }
+      used.add(id);
+      const copy: ChunkMemoryItem = { ...chunk, id, sessionId: session.sessionId };
+      return copy;
+    });
+    const stored: SessionMemoryItem = {
+      ...session,
+      chunkIds: nextChunks.map((chunk) => chunk.id),
+    };
+    this.sessions.push(stored);
+    this.sessionIndex.set(stored.sessionId, stored);
+    for (const chunk of nextChunks) {
+      this.chunks.push(chunk);
+      this.chunkIndex.set(chunk.id, chunk);
+    }
+    return true;
+  }
+
   removeSession(sessionId: string): void {
     const existing = this.sessionIndex.get(sessionId);
     if (!existing) {

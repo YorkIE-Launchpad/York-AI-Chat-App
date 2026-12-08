@@ -45,6 +45,12 @@ export interface PortableSessionMeta {
   folderId?: string | null;
   folderName?: string | null;
   canonicalKey?: string | null;
+  /** Set by full-library backups. Single-chat import still mints a new id. */
+  id?: string;
+  createdAt?: number;
+  updatedAt?: number;
+  kind?: 'chat' | 'brainstorm';
+  pinned?: boolean;
 }
 
 export interface ChatExportPayload {
@@ -130,23 +136,18 @@ export function buildPortablePayload(
   };
 }
 
-export async function exportSessionToPath(
-  deps: SessionTransferExportDeps,
-  sessionId: string,
-  destPath: string
-): Promise<{ success: boolean; path?: string; error?: string }> {
-  const session = deps.getSession(sessionId);
-  if (!session) {
-    return { success: false, error: 'Session not found' };
-  }
-  if (session.incognito) {
-    return { success: false, error: 'Incognito chats cannot be exported' };
-  }
+export interface PreparedChatExport {
+  payload: ChatExportPayload;
+  attachmentEntries: Array<{ zipName: string; diskPath: string }>;
+}
 
-  const liveMessages = deps.getMessages(sessionId);
-  const traceSteps = deps.getTraceSteps(sessionId);
+/** Build the portable payload and collect attachment files. Does not write a zip. */
+export function prepareChatExport(
+  session: Session,
+  liveMessages: Message[],
+  traceSteps: TraceStep[]
+): PreparedChatExport {
   const payload = buildPortablePayload(session, liveMessages, traceSteps);
-
   const attachmentEntries: Array<{ zipName: string; diskPath: string }> = [];
   const usedNames = new Set<string>();
 
@@ -183,6 +184,26 @@ export async function exportSessionToPath(
       delete payloadFile.inlineDataBase64;
     }
   }
+
+  return { payload, attachmentEntries };
+}
+
+export async function exportSessionToPath(
+  deps: SessionTransferExportDeps,
+  sessionId: string,
+  destPath: string
+): Promise<{ success: boolean; path?: string; error?: string }> {
+  const session = deps.getSession(sessionId);
+  if (!session) {
+    return { success: false, error: 'Session not found' };
+  }
+  if (session.incognito) {
+    return { success: false, error: 'Incognito chats cannot be exported' };
+  }
+
+  const liveMessages = deps.getMessages(sessionId);
+  const traceSteps = deps.getTraceSteps(sessionId);
+  const { payload, attachmentEntries } = prepareChatExport(session, liveMessages, traceSteps);
 
   const manifest: ChatExportManifest = {
     format: YORK_CHAT_FORMAT,
@@ -268,6 +289,58 @@ function parseManifest(raw: string): ChatExportManifest {
   };
 }
 
+/** Read one extracted york-chat directory (manifest, chat.json, attachments). */
+export function loadExtractedYorkChat(extractDir: string): {
+  payload: ChatExportPayload;
+  attachmentFiles: Map<string, Buffer>;
+} {
+  const manifestPath = path.join(extractDir, 'manifest.json');
+  const chatPath = path.join(extractDir, 'chat.json');
+  if (!fs.existsSync(manifestPath) || !fs.existsSync(chatPath)) {
+    throw new Error('Invalid .yorkchat file (missing manifest or chat.json)');
+  }
+
+  parseManifest(fs.readFileSync(manifestPath, 'utf8'));
+  const payloadRaw = JSON.parse(fs.readFileSync(chatPath, 'utf8')) as unknown;
+  if (!isChatExportPayload(payloadRaw)) {
+    throw new Error('Invalid chat.json contents');
+  }
+
+  const attachmentFiles = new Map<string, Buffer>();
+  const attachmentsDir = path.join(extractDir, 'attachments');
+  if (fs.existsSync(attachmentsDir)) {
+    const walk = (dir: string, prefix: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isSymbolicLink()) continue;
+        const full = path.join(dir, entry.name);
+        const key = prefix ? `${prefix}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          walk(full, key);
+        } else if (entry.isFile()) {
+          const buf = fs.readFileSync(full);
+          attachmentFiles.set(sanitizeZipEntryName(key), buf);
+          attachmentFiles.set(sanitizeZipEntryName(entry.name), buf);
+        }
+      }
+    };
+    walk(attachmentsDir, '');
+  }
+
+  for (const message of payloadRaw.messages) {
+    if (!Array.isArray(message.content)) continue;
+    for (const block of message.content as ContentBlock[]) {
+      if (block.type !== 'file_attachment') continue;
+      const fileBlock = block as FileAttachmentContent;
+      const zipKey = attachmentZipKey(fileBlock.relativePath, fileBlock.filename);
+      if (!attachmentFiles.has(zipKey) && fileBlock.inlineDataBase64) {
+        attachmentFiles.set(zipKey, Buffer.from(fileBlock.inlineDataBase64, 'base64'));
+      }
+    }
+  }
+
+  return { payload: payloadRaw, attachmentFiles };
+}
+
 export async function importSessionFromPath(
   deps: SessionTransferImportDeps,
   sourcePath: string,
@@ -284,52 +357,8 @@ export async function importSessionFromPath(
     fs.mkdirSync(extractDir, { recursive: true });
     await extract(sourcePath, { dir: extractDir });
 
-    const manifestPath = path.join(extractDir, 'manifest.json');
-    const chatPath = path.join(extractDir, 'chat.json');
-    if (!fs.existsSync(manifestPath) || !fs.existsSync(chatPath)) {
-      return { success: false, error: 'Invalid .yorkchat file (missing manifest or chat.json)' };
-    }
-
-    parseManifest(fs.readFileSync(manifestPath, 'utf8'));
-    const payloadRaw = JSON.parse(fs.readFileSync(chatPath, 'utf8')) as unknown;
-    if (!isChatExportPayload(payloadRaw)) {
-      return { success: false, error: 'Invalid chat.json contents' };
-    }
-
-    const attachmentFiles = new Map<string, Buffer>();
-    const attachmentsDir = path.join(extractDir, 'attachments');
-    if (fs.existsSync(attachmentsDir)) {
-      const walk = (dir: string, prefix: string) => {
-        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-          const full = path.join(dir, entry.name);
-          const key = prefix ? `${prefix}/${entry.name}` : entry.name;
-          if (entry.isDirectory()) {
-            walk(full, key);
-          } else if (entry.isFile()) {
-            const buf = fs.readFileSync(full);
-            attachmentFiles.set(sanitizeZipEntryName(key), buf);
-            // Also index by basename for simpler relativePath matching
-            attachmentFiles.set(sanitizeZipEntryName(entry.name), buf);
-          }
-        }
-      };
-      walk(attachmentsDir, '');
-    }
-
-    // Prefer inline base64 on file blocks when ZIP file is missing
-    for (const message of payloadRaw.messages) {
-      if (!Array.isArray(message.content)) continue;
-      for (const block of message.content as ContentBlock[]) {
-        if (block.type !== 'file_attachment') continue;
-        const fileBlock = block as FileAttachmentContent;
-        const zipKey = attachmentZipKey(fileBlock.relativePath, fileBlock.filename);
-        if (!attachmentFiles.has(zipKey) && fileBlock.inlineDataBase64) {
-          attachmentFiles.set(zipKey, Buffer.from(fileBlock.inlineDataBase64, 'base64'));
-        }
-      }
-    }
-
-    const session = deps.importSession(payloadRaw, attachmentFiles, { cwd: options.cwd });
+    const { payload, attachmentFiles } = loadExtractedYorkChat(extractDir);
+    const session = deps.importSession(payload, attachmentFiles, { cwd: options.cwd });
     log('[SessionTransfer] Imported chat as session', session.id);
     return { success: true, session };
   } catch (error) {

@@ -4,6 +4,7 @@ import type { ClientRequest, IncomingMessage, RequestOptions } from 'node:http';
 import type { Request, Response } from 'express';
 import { getProviderApiKey, type BackendProvider } from './models.js';
 import { logError } from './safe-log.js';
+import { ensureSseKeepalive, noteSseActivity, stopSseKeepalive } from './sse-keepalive.js';
 
 const STRIP_REQUEST_HEADERS = new Set([
   'host',
@@ -130,11 +131,25 @@ function appendGeminiKeyToUrl(url: string, provider: BackendProvider): string {
   return parsed.toString();
 }
 
-function enableNoDelay(socket: { setNoDelay?: (v: boolean) => void } | null | undefined): void {
+function armStreamingSocket(
+  socket:
+    | {
+        setNoDelay?: (v: boolean) => void;
+        setKeepAlive?: (enable: boolean, initialDelay?: number) => void;
+        setTimeout?: (ms: number) => void;
+      }
+    | null
+    | undefined
+): void {
   try {
     socket?.setNoDelay?.(true);
+    // TCP probes during prefill, so NATs don't drop a quiet upstream socket.
+    socket?.setKeepAlive?.(true, 10_000);
+    // 0 disables Node's socket inactivity timer. A non-zero timeout aborts
+    // SSE responses that are silent while the model is still working.
+    socket?.setTimeout?.(0);
   } catch {
-    // ignore sockets that do not support setNoDelay
+    // ignore sockets that do not support these calls
   }
 }
 
@@ -198,7 +213,7 @@ export async function proxyToProvider(
   const parsedUrl = new URL(upstreamUrl);
   headers.set('host', parsedUrl.host);
 
-  enableNoDelay(req.socket);
+  armStreamingSocket(req.socket);
 
   const isHttps = parsedUrl.protocol === 'https:';
   const transport = isHttps ? https : http;
@@ -262,7 +277,7 @@ export async function proxyToProvider(
 
     const upstreamReq = transport.request(options, (incoming) => {
       upstream.res = incoming;
-      enableNoDelay(incoming.socket);
+      armStreamingSocket(incoming.socket);
 
       if (abortRequested) {
         incoming.destroy();
@@ -271,24 +286,33 @@ export async function proxyToProvider(
       }
 
       const streaming = isStreamingResponse(incoming.headers['content-type'], body);
+      const headersAlreadySent = res.headersSent;
 
-      res.status(incoming.statusCode || 502);
-      for (const [key, value] of Object.entries(incoming.headers)) {
-        if (value === undefined) continue;
-        if (STRIP_RESPONSE_HEADERS.has(key.toLowerCase())) continue;
-        res.setHeader(key, value);
+      if (!headersAlreadySent) {
+        res.status(incoming.statusCode || 502);
+        for (const [key, value] of Object.entries(incoming.headers)) {
+          if (value === undefined) continue;
+          if (STRIP_RESPONSE_HEADERS.has(key.toLowerCase())) continue;
+          res.setHeader(key, value);
+        }
+
+        if (streaming) {
+          res.setHeader('Cache-Control', 'no-cache, no-transform');
+          res.setHeader('X-Accel-Buffering', 'no');
+          res.setHeader('Connection', 'keep-alive');
+          res.removeHeader('content-length');
+        }
+
+        res.flushHeaders();
       }
 
-      if (streaming) {
-        res.setHeader('Cache-Control', 'no-cache, no-transform');
-        res.setHeader('X-Accel-Buffering', 'no');
-        res.removeHeader('content-length');
+      if (streaming || headersAlreadySent) {
+        ensureSseKeepalive(res);
       }
-
-      res.flushHeaders();
 
       incoming.on('data', (chunk: Buffer) => {
         if (abortRequested || res.writableEnded) return;
+        noteSseActivity(res);
         const ok = res.write(chunk);
         if (!ok) {
           incoming.pause();
@@ -299,6 +323,7 @@ export async function proxyToProvider(
       });
 
       incoming.on('end', () => {
+        stopSseKeepalive(res);
         if (!res.writableEnded) res.end();
         finish();
       });
@@ -307,14 +332,16 @@ export async function proxyToProvider(
         if (!abortRequested) {
           logError(`[proxy] ${target.provider} stream error:`, err);
         }
+        stopSseKeepalive(res);
         if (!res.writableEnded) res.end();
         finish(abortRequested ? undefined : err);
       });
     });
     upstream.req = upstreamReq;
+    upstreamReq.setTimeout(0);
 
     upstreamReq.on('socket', (socket) => {
-      enableNoDelay(socket);
+      armStreamingSocket(socket);
     });
 
     upstreamReq.on('error', (err) => {
@@ -324,6 +351,7 @@ export async function proxyToProvider(
         finish();
         return;
       }
+      stopSseKeepalive(res);
       if (!res.headersSent) {
         res.status(502).json({
           error: 'Upstream request failed',
@@ -332,7 +360,11 @@ export async function proxyToProvider(
         finish();
         return;
       }
-      if (!res.writableEnded) res.end();
+      if (!res.writableEnded) {
+        const message = err instanceof Error ? err.message : String(err);
+        res.write(`data: ${JSON.stringify({ error: { message } })}\n\n`);
+        res.end();
+      }
       finish(err);
     });
 

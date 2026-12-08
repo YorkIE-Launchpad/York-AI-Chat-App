@@ -239,4 +239,69 @@ describe('proxyToProvider streaming passthrough', () => {
     await closeServer(jsonThenProxyServer);
     await closeServer(upstreamWithBodyCapture);
   });
+
+  it('sends an SSE comment while upstream is silent', async () => {
+    const previous = process.env.YORK_SSE_KEEPALIVE_MS;
+    process.env.YORK_SSE_KEEPALIVE_MS = '40';
+
+    const silentUpstream = http.createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write('data: {"ok":1}\n\n');
+        setTimeout(() => {
+          res.write('data: {"ok":2}\n\n');
+          res.end();
+        }, 300);
+      });
+    });
+    const silentPort = await listen(silentUpstream);
+    const app = express();
+    app.use('/anthropic', (req, res) => {
+      void proxyToProvider(req, res, {
+        provider: 'anthropic',
+        upstreamOrigin: `http://127.0.0.1:${silentPort}`,
+        mountPath: '/anthropic',
+      });
+    });
+    const proxyServer = http.createServer(app);
+    const port = await listen(proxyServer);
+
+    const chunks: string[] = [];
+    const body = JSON.stringify({ model: 'claude-test', stream: true, messages: [] });
+    await new Promise<void>((resolve, reject) => {
+      const req = http.request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path: '/anthropic/v1/messages',
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(body),
+          },
+        },
+        (res) => {
+          res.on('data', (chunk) => chunks.push(chunk.toString('utf8')));
+          res.on('end', () => resolve());
+          res.on('error', reject);
+        }
+      );
+      req.on('error', reject);
+      req.end(body);
+    });
+
+    const joined = chunks.join('');
+    assert.match(joined, /: ping/);
+    assert.match(joined, /"ok":1/);
+    assert.match(joined, /"ok":2/);
+    const pingAt = joined.indexOf(': ping');
+    const secondAt = joined.indexOf('"ok":2');
+    assert.ok(pingAt >= 0 && secondAt > pingAt, 'keepalive should arrive during the silent gap');
+
+    if (previous === undefined) delete process.env.YORK_SSE_KEEPALIVE_MS;
+    else process.env.YORK_SSE_KEEPALIVE_MS = previous;
+    await closeServer(proxyServer);
+    await closeServer(silentUpstream);
+  });
 });

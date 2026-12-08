@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LogOut } from 'lucide-react';
+import { Download, LogOut, Upload } from 'lucide-react';
 import { useAppStore } from '../../store';
 import { useAuth } from '../../auth/AuthContext';
 
@@ -18,6 +18,10 @@ export function SettingsProfile() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [includeMemory, setIncludeMemory] = useState(false);
+  const [transferring, setTransferring] = useState<'export' | 'import' | null>(null);
+  const [transferMessage, setTransferMessage] = useState<string | null>(null);
+  const addSession = useAppStore((s) => s.addSession);
 
   useEffect(() => {
     if (!dirty) {
@@ -55,6 +59,78 @@ export function SettingsProfile() {
   const markDirty = () => {
     setDirty(true);
     setSaveMessage(null);
+  };
+
+  const exportAllChats = async () => {
+    if (!isElectron || transferring) return;
+    setTransferring('export');
+    setTransferMessage(null);
+    try {
+      const result = await window.electronAPI.session.exportAll({ includeMemory });
+      if (result.cancelled) return;
+      if (!result.success) {
+        setTransferMessage(result.error || t('profile.exportFailed', 'Could not export chats'));
+        return;
+      }
+      const count = result.chatCount ?? 0;
+      const memoryNote = result.includesMemory
+        ? t('profile.exportMemoryIncluded', ' Memory files were included.')
+        : '';
+      setTransferMessage(
+        t('profile.exportDone', 'Exported {{count}} chats.', { count }) + memoryNote
+      );
+    } catch {
+      setTransferMessage(t('profile.exportFailed', 'Could not export chats'));
+    } finally {
+      setTransferring(null);
+    }
+  };
+
+  const importAllChats = async () => {
+    if (!isElectron || transferring) return;
+    setTransferring('import');
+    setTransferMessage(null);
+    try {
+      const result = await window.electronAPI.session.importAll({ includeMemory });
+      if (result.cancelled) return;
+      if (!result.success) {
+        setTransferMessage(result.error || t('profile.importFailed', 'Could not import chats'));
+        return;
+      }
+      for (const session of result.sessions ?? []) {
+        const existing = useAppStore.getState().sessions.some((item) => item.id === session.id);
+        if (!existing) {
+          addSession(session);
+        }
+      }
+      const imported = result.importedCount ?? 0;
+      const skipped = result.skippedCount ?? 0;
+      const parts = [t('profile.importDone', 'Imported {{count}} chats.', { count: imported })];
+      if (skipped > 0) {
+        parts.push(
+          t('profile.importSkipped', 'Skipped {{count}} already on this machine.', {
+            count: skipped,
+          })
+        );
+      }
+      if (includeMemory) {
+        if (!result.memoryPresent) {
+          parts.push(t('profile.importNoMemory', 'The file did not include memory.'));
+        } else if (result.memoryMerged && result.memoryChanged) {
+          parts.push(t('profile.importMemoryAdded', 'Missing memory entries were added.'));
+        } else if (result.memoryMerged) {
+          parts.push(t('profile.importMemoryKept', 'Existing memory was left unchanged.'));
+        }
+      }
+      if (result.error) {
+        parts.push(result.error);
+      }
+      setTransferMessage(parts.join(' '));
+    } catch {
+      setTransferMessage(t('profile.importFailed', 'Could not import chats'));
+    } finally {
+      setTransferring(null);
+    }
   };
 
   const textareaClassName =
@@ -163,6 +239,65 @@ export function SettingsProfile() {
             {saving ? t('profile.saving', 'Saving…') : t('profile.savePrompts', 'Save prompts')}
           </button>
           {saveMessage && <p className="text-xs text-text-muted">{saveMessage}</p>}
+        </div>
+      </div>
+
+      <div className="space-y-3 border-t border-border pt-2">
+        <div className="space-y-1">
+          <h4 className="text-sm font-medium text-text-primary">
+            {t('profile.chatsTitle', 'Chats')}
+          </h4>
+          <p className="text-sm text-text-secondary">
+            {t(
+              'profile.chatsHelp',
+              'Export every saved chat to one file, or restore chats from that file. Chats already on this machine are left as they are. Incognito chats are not included.'
+            )}
+          </p>
+        </div>
+
+        <label className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-3 py-2.5">
+          <span className="space-y-0.5">
+            <span className="block text-sm text-text-primary">
+              {t('profile.includeMemory', 'Include memory files')}
+            </span>
+            <span className="block text-xs text-text-muted">
+              {t(
+                'profile.includeMemoryHint',
+                'Core memory, experience memory, and session state. Existing memory is kept; only missing entries are added.'
+              )}
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            checked={includeMemory}
+            onChange={(event) => setIncludeMemory(event.target.checked)}
+          />
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!isElectron || transferring !== null}
+            onClick={() => void exportAllChats()}
+            className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-text-secondary hover:border-accent/50 hover:text-text-primary disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" />
+            {transferring === 'export'
+              ? t('profile.exporting', 'Exporting…')
+              : t('profile.exportAll', 'Export all chats')}
+          </button>
+          <button
+            type="button"
+            disabled={!isElectron || transferring !== null}
+            onClick={() => void importAllChats()}
+            className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-text-secondary hover:border-accent/50 hover:text-text-primary disabled:opacity-50"
+          >
+            <Upload className="h-4 w-4" />
+            {transferring === 'import'
+              ? t('profile.importing', 'Importing…')
+              : t('profile.importAll', 'Import chats')}
+          </button>
+          {transferMessage && <p className="text-xs text-text-muted">{transferMessage}</p>}
         </div>
       </div>
     </div>

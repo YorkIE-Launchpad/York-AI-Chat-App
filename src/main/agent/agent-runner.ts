@@ -3701,12 +3701,33 @@ ${
         }, 10000);
       }
 
+      // Renderer treats ~3 min without an IPC event as a dead connection. York
+      // prefill and the queue often produce no tokens in that window, so keep
+      // the turn visibly alive until the first stream byte. A wedged main
+      // process stops pulsing and the watchdog still fires.
+      const TURN_LIVENESS_PULSE_MS = 20_000;
+      let livenessPulseId: ReturnType<typeof setTimeout> | undefined;
+      let livenessTitle = yorkLlmActive ? 'Waiting for York LLM…' : 'Processing request...';
+      const stopLivenessPulse = () => {
+        if (livenessPulseId) clearTimeout(livenessPulseId);
+        livenessPulseId = undefined;
+      };
+      const scheduleLivenessPulse = () => {
+        stopLivenessPulse();
+        livenessPulseId = setTimeout(() => {
+          if (controller.signal.aborted || receivedFirstStreamEvent) return;
+          this.sendTraceUpdate(session.id, thinkingStepId, { title: livenessTitle });
+          scheduleLivenessPulse();
+        }, TURN_LIVENESS_PULSE_MS);
+      };
+
       const markFirstStreamEvent = (eventType: string) => {
         if (receivedFirstStreamEvent) {
           return;
         }
         receivedFirstStreamEvent = true;
         firstStreamEventAt = Date.now();
+        stopLivenessPulse();
         if (ollamaColdStartTimerId) {
           clearTimeout(ollamaColdStartTimerId);
         }
@@ -4353,16 +4374,19 @@ ${
       // Execute the prompt — unsubscribe in finally to prevent event listener leak
       let yorkQueueUnsub: (() => void) | undefined;
       let yorkSlotRelease: (() => void) | undefined;
+      scheduleLivenessPulse();
       if (yorkLlmActive) {
         yorkQueueUnsub = subscribeYorkLlmQueue((event) => {
           if (event.sessionId !== session.id) return;
           if (event.status === 'waiting') {
+            livenessTitle = `Waiting for York LLM (position ${event.position} — ${event.activeCount}/${event.maxConcurrent} slots in use)…`;
             this.sendTraceUpdate(session.id, thinkingStepId, {
-              title: `Waiting for York LLM (position ${event.position} — ${event.activeCount}/${event.maxConcurrent} slots in use)…`,
+              title: livenessTitle,
             });
           } else if (event.status === 'active') {
+            livenessTitle = 'York LLM — generating response…';
             this.sendTraceUpdate(session.id, thinkingStepId, {
-              title: 'York LLM — generating response…',
+              title: livenessTitle,
             });
           }
         });
@@ -4377,6 +4401,7 @@ ${
           });
           yorkSlotRelease = ticket.release;
         } catch (queueErr) {
+          stopLivenessPulse();
           yorkQueueUnsub?.();
           yorkQueueUnsub = undefined;
           if (queueErr instanceof Error && queueErr.name === 'AbortError') {
@@ -4568,6 +4593,7 @@ ${
         yorkQueueUnsub?.();
         if (activityTimeoutId) clearTimeout(activityTimeoutId);
         if (ollamaColdStartTimerId) clearTimeout(ollamaColdStartTimerId);
+        stopLivenessPulse();
       }
 
       logTiming('agent prompt completed', runStartTime);

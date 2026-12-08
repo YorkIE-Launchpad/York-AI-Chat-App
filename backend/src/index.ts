@@ -135,6 +135,15 @@ const server = app.listen(PORT, HOST, () => {
   log(`[york-ie-backend] listening on http://${HOST}:${PORT}`);
 });
 
+// Node's socket timeout aborts a response that is silent. York LLM (and, less
+// often, Claude) can sit for minutes during prefill with no tokens. 0 disables
+// that timer; SSE keepalives in the proxy keep downstream proxies from doing
+// the same. requestTimeout (default 5 min) must not cover these streams.
+server.timeout = 0;
+server.requestTimeout = 0;
+server.headersTimeout = 0;
+server.keepAliveTimeout = 120_000;
+
 // Ephemeral Yjs binary fan-out (no server-side docs). Cognito + invite on upgrade.
 attachCollabRelay(server);
 log('[york-ie-backend] collab WS relay attached at /collab/ws');
