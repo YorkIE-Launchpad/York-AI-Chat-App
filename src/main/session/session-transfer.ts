@@ -18,7 +18,7 @@ import type {
   Session,
   TraceStep,
 } from '../../renderer/types';
-import type { WorkspaceDivisionKind } from '../../shared/workspace-division';
+import type { SessionDivisionFields, WorkspaceDivisionKind } from '../../shared/workspace-division';
 import { log, logError, logWarn } from '../utils/logger';
 import { resolveWritableSessionCwd } from './resolve-session-cwd';
 
@@ -66,11 +66,17 @@ export interface SessionTransferExportDeps {
   appVersion?: string;
 }
 
+export interface SessionImportOptions {
+  cwd?: string;
+  /** When set, the imported chat is placed here instead of the file's original workspace. */
+  division?: SessionDivisionFields;
+}
+
 export interface SessionTransferImportDeps {
   importSession: (
     payload: ChatExportPayload,
     attachmentFiles: Map<string, Buffer>,
-    options: { cwd?: string }
+    options: SessionImportOptions
   ) => Session;
 }
 
@@ -344,7 +350,7 @@ export function loadExtractedYorkChat(extractDir: string): {
 export async function importSessionFromPath(
   deps: SessionTransferImportDeps,
   sourcePath: string,
-  options: { cwd?: string } = {}
+  options: SessionImportOptions = {}
 ): Promise<{ success: boolean; session?: Session; error?: string }> {
   if (!fs.existsSync(sourcePath)) {
     return { success: false, error: 'File not found' };
@@ -358,7 +364,10 @@ export async function importSessionFromPath(
     await extract(sourcePath, { dir: extractDir });
 
     const { payload, attachmentFiles } = loadExtractedYorkChat(extractDir);
-    const session = deps.importSession(payload, attachmentFiles, { cwd: options.cwd });
+    const session = deps.importSession(payload, attachmentFiles, {
+      cwd: options.cwd,
+      division: options.division,
+    });
     log('[SessionTransfer] Imported chat as session', session.id);
     return { success: true, session };
   } catch (error) {

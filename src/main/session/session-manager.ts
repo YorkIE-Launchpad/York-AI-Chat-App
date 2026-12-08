@@ -87,7 +87,7 @@ import {
   parseDivisionKind,
   type SessionDivisionFields,
 } from '../../shared/workspace-division';
-import type { ChatExportPayload } from './session-transfer';
+import type { ChatExportPayload, SessionImportOptions } from './session-transfer';
 import { isUnusableSessionCwd, resolveWritableSessionCwd } from './resolve-session-cwd';
 import type { ChatSearchHit } from '../../shared/chat-search';
 import { filterChatSearchHitsByDivision, type ChatSearchScope } from '../../shared/chat-search';
@@ -131,6 +131,48 @@ const WORKSPACE_MOUNT_VIRTUAL_PATH = '/mnt/workspace';
 /** Claude Cowork skills often target this root; alias it to the same workspace folder. */
 const COWORK_USER_DATA_VIRTUAL_PATH = '/mnt/user-data';
 const TITLE_GENERATION_TIMEOUT_MS = 20000;
+
+/** Prefer the caller's workspace (the folder or division they imported into). */
+function divisionArgsForImport(
+  payload: ChatExportPayload,
+  override?: SessionDivisionFields
+): {
+  division?: SessionDivisionFields['division'];
+  hubProjectId?: SessionDivisionFields['hubProjectId'];
+  hubProjectName?: SessionDivisionFields['hubProjectName'];
+  launchpadProjectId?: SessionDivisionFields['launchpadProjectId'];
+  launchpadProjectName?: SessionDivisionFields['launchpadProjectName'];
+  folderId?: SessionDivisionFields['folderId'];
+  folderName?: SessionDivisionFields['folderName'];
+  canonicalKey?: SessionDivisionFields['canonicalKey'];
+  clientName?: SessionDivisionFields['clientName'];
+  clientProjectIds?: SessionDivisionFields['clientProjectIds'];
+} {
+  if (override) {
+    return {
+      division: override.division,
+      hubProjectId: override.hubProjectId,
+      hubProjectName: override.hubProjectName,
+      launchpadProjectId: override.launchpadProjectId,
+      launchpadProjectName: override.launchpadProjectName,
+      folderId: override.folderId,
+      folderName: override.folderName,
+      canonicalKey: override.canonicalKey,
+      clientName: override.clientName,
+      clientProjectIds: override.clientProjectIds,
+    };
+  }
+  return {
+    division: payload.session.division,
+    hubProjectId: payload.session.hubProjectId,
+    hubProjectName: payload.session.hubProjectName,
+    launchpadProjectId: payload.session.launchpadProjectId,
+    launchpadProjectName: payload.session.launchpadProjectName,
+    folderId: payload.session.folderId,
+    folderName: payload.session.folderName,
+    canonicalKey: payload.session.canonicalKey,
+  };
+}
 
 export class SessionManager {
   private db: DatabaseInstance;
@@ -966,7 +1008,7 @@ export class SessionManager {
   importSessionFromPayload(
     payload: ChatExportPayload,
     attachmentFiles: Map<string, Buffer>,
-    options: { cwd?: string } = {}
+    options: SessionImportOptions = {}
   ): Session {
     const envCwd = process.env.YORK_IE_WORKDIR || process.env.WORKDIR || process.env.DEFAULT_CWD;
     const effectiveCwd = options.cwd || configStore.get('defaultWorkdir') || envCwd || undefined;
@@ -978,14 +1020,7 @@ export class SessionManager {
       payload.session.memoryEnabled,
       {
         model: payload.session.model,
-        division: payload.session.division,
-        hubProjectId: payload.session.hubProjectId,
-        hubProjectName: payload.session.hubProjectName,
-        launchpadProjectId: payload.session.launchpadProjectId,
-        launchpadProjectName: payload.session.launchpadProjectName,
-        folderId: payload.session.folderId,
-        folderName: payload.session.folderName,
-        canonicalKey: payload.session.canonicalKey,
+        ...divisionArgsForImport(payload, options.division),
       }
     );
     // Never carry exporter resume IDs; continue uses DB history preamble.
@@ -1014,7 +1049,7 @@ export class SessionManager {
   restoreSessionFromPayload(
     payload: ChatExportPayload,
     attachmentFiles: Map<string, Buffer>,
-    options: { cwd?: string } = {}
+    options: SessionImportOptions = {}
   ): { session: Session; skipped: boolean } {
     const sourceId = payload.session.id?.trim() ?? '';
     const canRestoreId = /^[a-zA-Z0-9._:-]{1,128}$/.test(sourceId);
@@ -1040,14 +1075,7 @@ export class SessionManager {
       {
         id: sourceId,
         model: payload.session.model,
-        division: payload.session.division,
-        hubProjectId: payload.session.hubProjectId,
-        hubProjectName: payload.session.hubProjectName,
-        launchpadProjectId: payload.session.launchpadProjectId,
-        launchpadProjectName: payload.session.launchpadProjectName,
-        folderId: payload.session.folderId,
-        folderName: payload.session.folderName,
-        canonicalKey: payload.session.canonicalKey,
+        ...divisionArgsForImport(payload, options.division),
         kind: payload.session.kind === 'brainstorm' ? 'brainstorm' : 'chat',
       }
     );
@@ -2617,6 +2645,60 @@ export class SessionManager {
       log('[SessionManager] Session title updated:', sessionId, '->', trimmed);
     }
     return updated;
+  }
+
+  /**
+   * Move a persisted chat into another workspace or personal folder.
+   * Incognito chats are memory-only and cannot be moved.
+   */
+  moveSessionDivision(sessionId: string, fields: SessionDivisionFields): Session | null {
+    if (this.ephemeralSessions.has(sessionId)) {
+      log('[SessionManager] Skip division move for incognito session:', sessionId);
+      return null;
+    }
+    const session = this.loadSession(sessionId);
+    if (!session) {
+      log('[SessionManager] Skip division move for missing session:', sessionId);
+      return null;
+    }
+    const normalized = normalizeSessionDivision(fields);
+    this.db.sessions.update(sessionId, {
+      division: normalized.division,
+      hub_project_id: normalized.hubProjectId,
+      hub_project_name: normalized.hubProjectName,
+      launchpad_project_id: normalized.launchpadProjectId,
+      launchpad_project_name: normalized.launchpadProjectName,
+      folder_id: normalized.folderId,
+      folder_name: normalized.folderName,
+      project_canonical_key: normalized.canonicalKey,
+      client_name: normalized.clientName,
+      client_project_ids: normalized.clientProjectIds,
+    });
+    const updates: Partial<Session> = {
+      division: normalized.division,
+      hubProjectId: normalized.hubProjectId,
+      hubProjectName: normalized.hubProjectName,
+      launchpadProjectId: normalized.launchpadProjectId,
+      launchpadProjectName: normalized.launchpadProjectName,
+      folderId: normalized.folderId,
+      folderName: normalized.folderName,
+      canonicalKey: normalized.canonicalKey,
+      clientName: normalized.clientName,
+      clientProjectIds: normalized.clientProjectIds,
+      updatedAt: Date.now(),
+    };
+    this.sendToRenderer({
+      type: 'session.update',
+      payload: { sessionId, updates },
+    });
+    log(
+      '[SessionManager] Session division updated:',
+      sessionId,
+      '->',
+      normalized.division,
+      normalized.folderId || normalized.canonicalKey || ''
+    );
+    return { ...session, ...updates };
   }
 
   setSessionPinned(sessionId: string, pinned: boolean): boolean {

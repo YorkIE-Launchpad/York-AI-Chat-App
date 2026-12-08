@@ -27,7 +27,10 @@ import {
   resolveMainSessionStatus,
 } from '../utils/stale-turn-watchdog';
 import i18n from '../i18n/config';
-import { divisionPayloadFromActiveDivision } from '../../shared/workspace-division';
+import {
+  divisionPayloadFromActiveDivision,
+  type SessionDivisionFields,
+} from '../../shared/workspace-division';
 import { readStoredUser } from '../auth/auth-storage';
 import { FIND_IN_CHAT_EVENT } from '../utils/chat-find';
 
@@ -1572,82 +1575,104 @@ export function useIPC() {
     []
   );
 
-  const importSession = useCallback(async (): Promise<{
-    success: boolean;
-    session?: Session;
-    sessions?: Session[];
-    importedCount?: number;
-    skippedCount?: number;
-    memoryMerged?: boolean;
-    memoryPresent?: boolean;
-    memoryChanged?: boolean;
-    source?: string;
-    error?: string;
-    cancelled?: boolean;
-  }> => {
-    if (!isElectron) {
-      return { success: false, error: 'Import is only available in the desktop app' };
-    }
-    const result = await window.electronAPI.session.import();
-    if (!result.success) {
-      return result;
-    }
+  const importSession = useCallback(
+    async (
+      destination?: SessionDivisionFields
+    ): Promise<{
+      success: boolean;
+      session?: Session;
+      sessions?: Session[];
+      importedCount?: number;
+      skippedCount?: number;
+      memoryMerged?: boolean;
+      memoryPresent?: boolean;
+      memoryChanged?: boolean;
+      source?: string;
+      error?: string;
+      cancelled?: boolean;
+    }> => {
+      if (!isElectron) {
+        return { success: false, error: 'Import is only available in the desktop app' };
+      }
+      const result = await window.electronAPI.session.import(destination);
+      if (!result.success) {
+        return result;
+      }
 
-    const sessions =
-      result.sessions && result.sessions.length > 0
-        ? result.sessions
-        : result.session
-          ? [result.session]
-          : [];
-    if (result.source === 'york-backup') {
+      const sessions =
+        result.sessions && result.sessions.length > 0
+          ? result.sessions
+          : result.session
+            ? [result.session]
+            : [];
+      if (result.source === 'york-backup') {
+        for (const session of sessions) {
+          const existing = useAppStore.getState().sessions.some((s) => s.id === session.id);
+          if (!existing) {
+            addSession(session);
+          }
+        }
+        return {
+          ...result,
+          sessions,
+          session: sessions[sessions.length - 1],
+          importedCount: result.importedCount ?? sessions.length,
+        };
+      }
+      if (sessions.length === 0) {
+        return { success: false, error: result.error || 'Import failed' };
+      }
+
       for (const session of sessions) {
         const existing = useAppStore.getState().sessions.some((s) => s.id === session.id);
         if (!existing) {
           addSession(session);
         }
       }
+
+      const active = sessions[sessions.length - 1];
+      useAppStore.getState().openSessionWithDivision(active.id);
+      useAppStore.getState().setShowSettings(false);
+      useAppStore.getState().setShowMatter(false);
+      useAppStore.getState().setShowWorkflows(false);
+
+      try {
+        const [messages, traceSteps] = await Promise.all([
+          invoke<Message[]>({ type: 'session.getMessages', payload: { sessionId: active.id } }),
+          invoke<TraceStep[]>({ type: 'session.getTraceSteps', payload: { sessionId: active.id } }),
+        ]);
+        useAppStore.getState().setMessages(active.id, messages || []);
+        useAppStore.getState().setTraceSteps(active.id, traceSteps || []);
+      } catch (err) {
+        console.error('[useIPC] Failed to load imported session history:', err);
+      }
+
       return {
         ...result,
+        session: active,
         sessions,
-        session: sessions[sessions.length - 1],
-        importedCount: result.importedCount ?? sessions.length,
+        importedCount: sessions.length,
       };
-    }
-    if (sessions.length === 0) {
-      return { success: false, error: result.error || 'Import failed' };
-    }
+    },
+    [addSession, invoke]
+  );
 
-    for (const session of sessions) {
-      const existing = useAppStore.getState().sessions.some((s) => s.id === session.id);
-      if (!existing) {
-        addSession(session);
+  const moveSession = useCallback(
+    async (
+      sessionId: string,
+      destination: SessionDivisionFields
+    ): Promise<{ success: boolean; session?: Session; error?: string }> => {
+      if (!isElectron) {
+        return { success: false, error: 'Move is only available in the desktop app' };
       }
-    }
-
-    const active = sessions[sessions.length - 1];
-    useAppStore.getState().openSessionWithDivision(active.id);
-    useAppStore.getState().setShowSettings(false);
-    useAppStore.getState().setShowMatter(false);
-    useAppStore.getState().setShowWorkflows(false);
-
-    try {
-      const [messages, traceSteps] = await Promise.all([
-        invoke<Message[]>({ type: 'session.getMessages', payload: { sessionId: active.id } }),
-        invoke<TraceStep[]>({ type: 'session.getTraceSteps', payload: { sessionId: active.id } }),
-      ]);
-      useAppStore.getState().setMessages(active.id, messages || []);
-      useAppStore.getState().setTraceSteps(active.id, traceSteps || []);
-    } catch (err) {
-      console.error('[useIPC] Failed to load imported session history:', err);
-    }
-
-    return {
-      ...result,
-      session: active,
-      sessions,
-      importedCount: sessions.length,
-    };
-  }, [addSession, invoke]);
+      const result = await window.electronAPI.session.move(sessionId, destination);
+      if (result.success && result.session) {
+        useAppStore.getState().updateSession(sessionId, result.session);
+      }
+      return result;
+    },
+    []
+  );
 
   const shareCollabSession = useCallback(async (sessionId: string) => {
     if (!isElectron) {
@@ -1897,6 +1922,7 @@ export function useIPC() {
     getSessionTraceSteps,
     exportSession,
     importSession,
+    moveSession,
     shareCollabSession,
     shareArtifactDoc,
     listSharedDocs,

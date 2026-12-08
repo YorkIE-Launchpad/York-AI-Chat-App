@@ -40,7 +40,7 @@ import type {
 } from '../renderer/types';
 import type { DiagnosticInput, DiagnosticResult } from '../renderer/types';
 import type { ChatSearchHit, ChatSearchScope } from '../shared/chat-search';
-import type { ActiveDivision } from '../shared/workspace-division';
+import type { ActiveDivision, SessionDivisionFields } from '../shared/workspace-division';
 import type {
   ExternalReferenceConnectorStatus,
   ExternalReferenceResolveResult,
@@ -274,7 +274,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
       sessionId: string
     ): Promise<{ success: boolean; path?: string; error?: string; cancelled?: boolean }> =>
       ipcRenderer.invoke('session.export', sessionId),
-    import: (): Promise<{
+    import: (
+      destination?: SessionDivisionFields
+    ): Promise<{
       success: boolean;
       session?: Session;
       sessions?: Session[];
@@ -286,7 +288,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       source?: string;
       error?: string;
       cancelled?: boolean;
-    }> => ipcRenderer.invoke('session.import'),
+    }> => ipcRenderer.invoke('session.import', destination),
+    move: (
+      sessionId: string,
+      destination: SessionDivisionFields
+    ): Promise<{ success: boolean; session?: Session; error?: string }> =>
+      ipcRenderer.invoke('session.move', sessionId, destination),
     exportAll: (options?: {
       includeMemory?: boolean;
     }): Promise<{
@@ -1558,7 +1565,7 @@ declare global {
         export: (
           sessionId: string
         ) => Promise<{ success: boolean; path?: string; error?: string; cancelled?: boolean }>;
-        import: () => Promise<{
+        import: (destination?: SessionDivisionFields) => Promise<{
           success: boolean;
           session?: Session;
           sessions?: Session[];
@@ -1571,6 +1578,10 @@ declare global {
           error?: string;
           cancelled?: boolean;
         }>;
+        move: (
+          sessionId: string,
+          destination: SessionDivisionFields
+        ) => Promise<{ success: boolean; session?: Session; error?: string }>;
         exportAll: (options?: { includeMemory?: boolean }) => Promise<{
           success: boolean;
           path?: string;

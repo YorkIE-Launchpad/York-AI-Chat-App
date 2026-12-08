@@ -18,7 +18,7 @@ import extract from 'extract-zip';
 import type { Message, Session, TraceStep } from '../../renderer/types';
 import type { MemoryMergeStats } from '../memory/memory-merge';
 import { log, logError, logWarn } from '../utils/logger';
-import type { ChatExportPayload } from './session-transfer';
+import type { ChatExportPayload, SessionImportOptions } from './session-transfer';
 import {
   YORK_CHAT_FORMAT,
   YORK_CHAT_VERSION,
@@ -49,7 +49,7 @@ export interface SessionBackupImportDeps {
   restoreSession: (
     payload: ChatExportPayload,
     attachmentFiles: Map<string, Buffer>,
-    options: { cwd?: string }
+    options: SessionImportOptions
   ) => { session: Session; skipped: boolean };
   mergeMemory?: (importedDir: string) => MemoryMergeStats;
 }
@@ -253,7 +253,11 @@ function memoryFilePresent(memoryDir: string): boolean {
 export async function importAllSessionsFromPath(
   deps: SessionBackupImportDeps,
   sourcePath: string,
-  options: { cwd?: string; includeMemory?: boolean } = {}
+  options: {
+    cwd?: string;
+    includeMemory?: boolean;
+    division?: SessionImportOptions['division'];
+  } = {}
 ): Promise<SessionBackupImportResult> {
   const empty: SessionBackupImportResult = {
     success: false,
@@ -297,6 +301,7 @@ export async function importAllSessionsFromPath(
           const loaded = loadExtractedYorkChat(chatDir);
           const restored = deps.restoreSession(loaded.payload, loaded.attachmentFiles, {
             cwd: options.cwd,
+            division: options.division,
           });
           if (restored.skipped) {
             skippedCount += 1;

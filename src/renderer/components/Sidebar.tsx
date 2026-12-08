@@ -38,17 +38,10 @@ import {
   CircleDashed,
   MoreHorizontal,
   Download,
-  FileText,
-  FileJson,
+  FolderInput,
   Loader2,
 } from 'lucide-react';
 import type { Session } from '../types';
-import {
-  createSessionExport,
-  createSessionMarkdownExport,
-  getSessionExportMessages,
-  type SessionExportFormat,
-} from '../utils/session-export';
 import { renameKeyAction, resolveRenameTitle } from '../utils/session-rename';
 import { MAX_RENAMED_SESSION_TITLE_LENGTH } from '../../shared/session-title';
 import { DivisionSwitcher } from './DivisionSwitcher';
@@ -57,10 +50,13 @@ import { MOD, SIDEBAR_IMPORT_EVENT, SIDEBAR_JOIN_EVENT } from './CommandPalette'
 import {
   activeDivisionFromSession,
   divisionLabel,
+  divisionPayloadFromActiveDivision,
   sessionMatchesActiveDivision,
   type ActiveDivision,
   type PersonalFolder,
+  type SessionDivisionFields,
 } from '../../shared/workspace-division';
+import { MoveChatDialog } from './sidebar/MoveChatDialog';
 import type { ChatSearchHit } from '../../shared/chat-search';
 import { useUpdaterStatus } from '../hooks/useUpdaterStatus';
 import { shouldShowRestartToUpdate } from '../../shared/updater-types';
@@ -393,6 +389,8 @@ export function Sidebar() {
     getSessionMessages,
     getSessionTraceSteps,
     importSession,
+    exportSession,
+    moveSession,
     joinCollabSession,
     isElectron,
   } = useIPC();
@@ -415,6 +413,9 @@ export function Sidebar() {
   >(null);
   const [exportingSessionId, setExportingSessionId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [moveSessionTarget, setMoveSessionTarget] = useState<Session | null>(null);
+  const [movingChat, setMovingChat] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
   const [joinModalOpen, setJoinModalOpen] = useState(false);
   const [joinInviteDraft, setJoinInviteDraft] = useState('');
   const [joiningShared, setJoiningShared] = useState(false);
@@ -918,9 +919,18 @@ export function Sidebar() {
 
   const handleImportChat = async () => {
     if (!isElectron || importing) return;
+    if (activeDivision?.kind === 'folder' && !activeDivision.folderId) {
+      setGlobalNotice({
+        id: `notice-import-${Date.now()}`,
+        type: 'error',
+        message: t('sidebar.importNeedsFolder'),
+      });
+      return;
+    }
+    const destination = divisionPayloadFromActiveDivision(activeDivision);
     setImporting(true);
     try {
-      const result = await importSession();
+      const result = await importSession(destination);
       if (result.cancelled) return;
       if (result.success && result.source === 'york-backup') {
         const imported = result.importedCount ?? 0;
@@ -1029,27 +1039,28 @@ export function Sidebar() {
     setPendingDeleteSession(null);
   };
 
-  const handleExportSession = async (session: Session, format: SessionExportFormat) => {
+  const handleExportSession = async (session: Session) => {
+    if (!isElectron || session.incognito) return;
+    if (session.status === 'running') {
+      setExportError('sidebar.exportPending');
+      return;
+    }
     setExportError(null);
     setExportingSessionId(session.id);
     try {
-      const messages = await getSessionExportMessages(session.id, isElectron, getSessionMessages);
-      if (messages === null) {
-        setExportError('sidebar.exportPending');
-        return;
+      const result = await exportSession(session.id);
+      if (result.cancelled) return;
+      if (result.success && result.path) {
+        setGlobalNotice({
+          id: `notice-export-${Date.now()}`,
+          type: 'success',
+          message: '',
+          messageKey: 'chat.exportSuccess',
+          messageValues: { path: result.path },
+        });
+      } else {
+        setExportError('sidebar.exportFailed');
       }
-      const { blob, filename } =
-        format === 'markdown'
-          ? createSessionMarkdownExport(session, messages, t)
-          : createSessionExport(session, messages);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       console.error('[Sidebar] Failed to export session:', error);
       setExportError('sidebar.exportFailed');
@@ -1058,52 +1069,82 @@ export function Sidebar() {
     }
   };
 
+  const handleMoveChat = async (fields: SessionDivisionFields) => {
+    if (!moveSessionTarget || movingChat) return;
+    setMovingChat(true);
+    setMoveError(null);
+    try {
+      const result = await moveSession(moveSessionTarget.id, fields);
+      if (!result.success || !result.session) {
+        setMoveError(result.error || t('sidebar.moveFailed'));
+        return;
+      }
+      if (activeSessionId === result.session.id) {
+        setActiveDivision(activeDivisionFromSession(result.session));
+      }
+      setGlobalNotice({
+        id: `notice-move-${Date.now()}`,
+        type: 'success',
+        message: '',
+        messageKey: 'sidebar.moveSuccess',
+        messageValues: { name: divisionLabel(activeDivisionFromSession(result.session)) },
+      });
+      setMoveSessionTarget(null);
+    } catch (error) {
+      setMoveError(error instanceof Error ? error.message : t('sidebar.moveFailed'));
+    } finally {
+      setMovingChat(false);
+    }
+  };
+
   const sessionTitlePaddingClass = (session: Session, controlsHidden: boolean) => {
     if (controlsHidden) return '';
-    if (hoveredSession === session.id) return 'pr-28';
+    if (hoveredSession === session.id) return session.incognito ? 'pr-24' : 'pr-36';
     if (session.pinned && session.incognito !== true) return 'pr-7';
     return '';
   };
 
-  const renderExportMenu = (session: Session) => {
-    const exportPending = isElectron && session.status === 'running';
+  const renderDownloadButton = (session: Session) => {
+    if (session.incognito || !isElectron) return null;
+    const exportPending = session.status === 'running';
     const disabled = exportingSessionId !== null || exportPending;
     return (
-      <div className="absolute right-[5.25rem] top-1/2 -translate-y-1/2">
-        <Menu
-          menuClassName="min-w-[11rem]"
-          items={[
-            {
-              id: 'export-markdown',
-              label: t('sidebar.exportSessionMarkdown'),
-              icon: <FileText className="w-3.5 h-3.5" />,
-              disabled,
-              onSelect: () => void handleExportSession(session, 'markdown'),
-            },
-            {
-              id: 'export-json',
-              label: t('sidebar.exportSession'),
-              icon: <FileJson className="w-3.5 h-3.5" />,
-              disabled,
-              onSelect: () => void handleExportSession(session, 'json'),
-            },
-          ]}
-          trigger={({ toggle }) => (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                toggle();
-              }}
-              className="w-6 h-6 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-active transition-colors"
-              title={t(exportPending ? 'sidebar.exportPending' : 'sidebar.exportSession')}
-              aria-label={t(exportPending ? 'sidebar.exportPending' : 'sidebar.exportSession')}
-            >
-              <Download className="w-3 h-3" />
-            </button>
-          )}
-        />
-      </div>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={(e) => {
+          e.stopPropagation();
+          void handleExportSession(session);
+        }}
+        className="absolute right-[6.875rem] top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-active hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+        title={t(exportPending ? 'sidebar.exportPending' : 'sidebar.exportSession')}
+        aria-label={t(exportPending ? 'sidebar.exportPending' : 'sidebar.exportSession')}
+      >
+        {exportingSessionId === session.id ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <Download className="h-3 w-3" />
+        )}
+      </button>
+    );
+  };
+
+  const renderMoveButton = (session: Session) => {
+    if (session.incognito || !isElectron) return null;
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setMoveError(null);
+          setMoveSessionTarget(session);
+        }}
+        className="absolute right-[5.25rem] top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-active hover:text-text-primary"
+        title={t('sidebar.moveChat')}
+        aria-label={t('sidebar.moveChat')}
+      >
+        <FolderInput className="h-3 w-3" />
+      </button>
     );
   };
 
@@ -1260,6 +1301,21 @@ export function Sidebar() {
         )
       : null;
 
+  const moveChatDialog = moveSessionTarget ? (
+    <MoveChatDialog
+      session={moveSessionTarget}
+      folders={displayFolders}
+      busy={movingChat}
+      error={moveError}
+      onClose={() => {
+        if (movingChat) return;
+        setMoveSessionTarget(null);
+        setMoveError(null);
+      }}
+      onMove={(fields) => void handleMoveChat(fields)}
+    />
+  ) : null;
+
   if (sidebarCollapsed) {
     return (
       <>
@@ -1379,6 +1435,7 @@ export function Sidebar() {
           </div>
         </aside>
         {joinSharedModal}
+        {moveChatDialog}
       </>
     );
   }
@@ -1733,7 +1790,9 @@ export function Sidebar() {
                                       {!isSelectMode && !isRenaming && (
                                         <>
                                           {hoveredSession === session.id &&
-                                            renderExportMenu(session)}
+                                            renderDownloadButton(session)}
+                                          {hoveredSession === session.id &&
+                                            renderMoveButton(session)}
                                           {hoveredSession === session.id && (
                                             <button
                                               onClick={(e) => handleStartRename(e, session)}
@@ -1942,7 +2001,8 @@ export function Sidebar() {
 
                       {!isSelectMode && !isRenaming && (
                         <>
-                          {hoveredSession === session.id && renderExportMenu(session)}
+                          {hoveredSession === session.id && renderDownloadButton(session)}
+                          {hoveredSession === session.id && renderMoveButton(session)}
                           {hoveredSession === session.id && (
                             <button
                               onClick={(e) => handleStartRename(e, session)}
@@ -2134,6 +2194,7 @@ export function Sidebar() {
         )}
       </aside>
       {joinSharedModal}
+      {moveChatDialog}
     </>
   );
 }

@@ -333,4 +333,93 @@ describe('session-transfer ZIP roundtrip', () => {
     expect(result.success).toBe(false);
     expect(result.error).toBeTruthy();
   });
+
+  it('places an imported chat in the requested folder', () => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'york-import-folder-'));
+    const manager = new SessionManager(makeDb(), vi.fn());
+    const session = manager.importSessionFromPayload(
+      {
+        session: {
+          title: 'From general',
+          allowedTools: ['read'],
+          memoryEnabled: true,
+          division: 'general',
+        },
+        messages: [],
+        traceSteps: [],
+      },
+      new Map(),
+      {
+        cwd,
+        division: {
+          division: 'folder',
+          folderId: 'folder-1',
+          folderName: 'Notes',
+          hubProjectId: null,
+          hubProjectName: null,
+          launchpadProjectId: null,
+          launchpadProjectName: null,
+          canonicalKey: null,
+          clientName: null,
+          clientProjectIds: null,
+        },
+      }
+    );
+    expect(session.division).toBe('folder');
+    expect(session.folderId).toBe('folder-1');
+    expect(session.folderName).toBe('Notes');
+  });
+
+  it('moves a persisted chat into a folder', () => {
+    const update = vi.fn();
+    const manager = new SessionManager(
+      makeDb({
+        sessions: {
+          create: vi.fn(),
+          get: vi.fn(() => ({
+            id: 's1',
+            title: 'Chat',
+            claude_session_id: null,
+            openai_thread_id: null,
+            status: 'idle',
+            cwd: '/tmp',
+            mounted_paths: '[]',
+            allowed_tools: '[]',
+            memory_enabled: 1,
+            model: null,
+            division: 'general',
+            created_at: 1,
+            updated_at: 2,
+          })),
+          getAll: vi.fn(() => []),
+          update,
+          delete: vi.fn(),
+        },
+      }),
+      vi.fn()
+    );
+    const moved = manager.moveSessionDivision('s1', {
+      division: 'folder',
+      folderId: 'folder-9',
+      folderName: 'Research',
+      hubProjectId: null,
+      hubProjectName: null,
+      launchpadProjectId: null,
+      launchpadProjectName: null,
+      canonicalKey: null,
+      clientName: null,
+      clientProjectIds: null,
+    });
+    expect(moved?.division).toBe('folder');
+    expect(moved?.folderId).toBe('folder-9');
+    expect(update).toHaveBeenCalledWith(
+      's1',
+      expect.objectContaining({
+        division: 'folder',
+        folder_id: 'folder-9',
+        folder_name: 'Research',
+        hub_project_id: null,
+      })
+    );
+  });
 });

@@ -36,7 +36,9 @@ export type ValidatedSessionDivisionResult = {
 let catalogCache: { catalog: DivisionValidationCatalog; fetchedAt: number } | null = null;
 const CATALOG_CACHE_TTL_MS = 60_000;
 
-async function loadValidationCatalog(db: DatabaseInstance | null): Promise<DivisionValidationCatalog> {
+async function loadValidationCatalog(
+  db: DatabaseInstance | null
+): Promise<DivisionValidationCatalog> {
   const now = Date.now();
   if (catalogCache && now - catalogCache.fetchedAt < CATALOG_CACHE_TTL_MS) {
     return catalogCache.catalog;
@@ -90,6 +92,31 @@ export function validateSessionDivisionAgainstCatalog(
     demoted: true,
     reason: match.reason,
   };
+}
+
+/**
+ * Destination for a sidebar import. Missing or unverified folders/projects
+ * fail the import instead of silently landing the chat in General.
+ */
+export async function resolveImportDestination(
+  input: SessionDivisionOptions | null | undefined,
+  db: DatabaseInstance | null
+): Promise<{ ok: true; division?: SessionDivisionFields } | { ok: false; error: string }> {
+  if (!input?.division) return { ok: true };
+  if (input.division === 'folder' && !String(input.folderId || '').trim()) {
+    return { ok: false, error: 'Select a folder before importing a chat.' };
+  }
+  const validated = await validateSessionDivisionAgainstAllocations(input, db);
+  if (validated.demoted) {
+    return {
+      ok: false,
+      error:
+        input.division === 'folder'
+          ? 'That folder is not available on this machine.'
+          : 'This workspace could not be verified, so the chat was not imported.',
+    };
+  }
+  return { ok: true, division: validated.fields };
 }
 
 export async function validateSessionDivisionAgainstAllocations(

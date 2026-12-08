@@ -50,8 +50,10 @@ import {
 } from '../shared/renderer-payload-budget';
 import {
   emitSessionDivisionDemotionNotice,
+  resolveImportDestination,
   resolveValidatedSessionDivisionOptions,
   validateSessionDivisionAgainstAllocations,
+  type SessionDivisionOptions,
 } from './session/validate-session-division';
 import { SkillsManager } from './skills/skills-manager';
 import { HubSkillsLibraryService } from './skills/hub-skills-library-service';
@@ -6095,7 +6097,7 @@ function sessionBackupDeps() {
     restoreSession: (
       payload: import('./session/session-transfer').ChatExportPayload,
       attachmentFiles: Map<string, Buffer>,
-      options: { cwd?: string }
+      options: import('./session/session-transfer').SessionImportOptions
     ) => sessionManager!.restoreSessionFromPayload(payload, attachmentFiles, options),
     mergeMemory: (dir: string) => {
       if (!memoryService) {
@@ -6549,11 +6551,17 @@ ipcMain.handle('sharedDocs.lock.release', async (_event, docId: string) => {
   }
 });
 
-ipcMain.handle('session.import', async () => {
+ipcMain.handle('session.import', async (_event, destination?: SessionDivisionOptions) => {
   try {
     if (!sessionManager) {
       return { success: false, error: 'Session manager not initialized' };
     }
+
+    const resolvedDestination = await resolveImportDestination(destination, initDatabase());
+    if (!resolvedDestination.ok) {
+      return { success: false, error: resolvedDestination.error };
+    }
+    const importDivision = resolvedDestination.division;
 
     const openResult = await dialog.showOpenDialog(mainWindow!, {
       title: 'Import Chat',
@@ -6585,7 +6593,10 @@ ipcMain.handle('session.import', async () => {
     if (external && external.payloads.length > 0) {
       const sessions = [];
       for (const payload of external.payloads) {
-        const session = sessionManager.importSessionFromPayload(payload, new Map(), { cwd });
+        const session = sessionManager.importSessionFromPayload(payload, new Map(), {
+          cwd,
+          division: importDivision,
+        });
         sessions.push(session);
       }
       log(`[Session] Imported ${sessions.length} chat(s) from ${external.source} export`);
@@ -6603,6 +6614,7 @@ ipcMain.handle('session.import', async () => {
       const backupResult = await importAllSessionsFromPath(sessionBackupDeps(), sourcePath, {
         cwd,
         includeMemory: true,
+        division: importDivision,
       });
       if (backupResult.recognized || lower.endsWith('.yorkbackup')) {
         if (!backupResult.recognized) {
@@ -6642,7 +6654,7 @@ ipcMain.handle('session.import', async () => {
           sessionManager!.importSessionFromPayload(payload, attachmentFiles, options),
       },
       sourcePath,
-      { cwd }
+      { cwd, division: importDivision }
     );
 
     if (!importResult.success || !importResult.session) {
@@ -6666,6 +6678,45 @@ ipcMain.handle('session.import', async () => {
     return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
   }
 });
+
+ipcMain.handle(
+  'session.move',
+  async (_event, sessionId: string, destination: SessionDivisionOptions) => {
+    try {
+      if (!sessionManager) {
+        return { success: false, error: 'Session manager not initialized' };
+      }
+      if (!sessionId || typeof sessionId !== 'string') {
+        return { success: false, error: 'Invalid session id' };
+      }
+      const existing = sessionManager.getSession(sessionId);
+      if (!existing) {
+        return { success: false, error: 'Session not found' };
+      }
+      if (existing.incognito) {
+        return { success: false, error: 'Incognito chats cannot be moved' };
+      }
+      const validated = await validateSessionDivisionAgainstAllocations(
+        destination,
+        initDatabase()
+      );
+      if (validated.demoted) {
+        return {
+          success: false,
+          error: 'That workspace is not available. The chat was not moved.',
+        };
+      }
+      const session = sessionManager.moveSessionDivision(sessionId, validated.fields);
+      if (!session) {
+        return { success: false, error: 'Could not move this chat' };
+      }
+      return { success: true, session };
+    } catch (error) {
+      logError('[Session] Error moving chat:', error);
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+    }
+  }
+);
 
 ipcMain.handle('logs.open', async () => {
   try {
