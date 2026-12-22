@@ -1687,17 +1687,19 @@ export function Sidebar() {
             </TooltipButton>
           </div>
 
-          {/* Primary create vs secondary start paths — don't stack chevrons on the accent CTA. */}
-          <div className="flex gap-2">
+          <div className="flex h-9 w-full overflow-hidden rounded-lg">
             <TooltipButton
               type="button"
               onClick={handleNewSession}
-              className="flex h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-accent px-3 text-[13px] font-semibold leading-none text-white shadow-sm transition-colors hover:bg-accent-hover"
+              className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-none bg-accent px-2.5 text-[13px] font-semibold leading-none text-white transition-colors hover:bg-accent-hover"
               tooltip={`${t('nav.newChat')} (${MOD}N)`}
               aria-label={t('nav.newChat')}
             >
               <Plus className="h-4 w-4 shrink-0" aria-hidden />
-              <span className="truncate">{t('nav.newChat')}</span>
+              <span className="min-w-0 flex-1 truncate text-left">{t('nav.newChat')}</span>
+              <span className="shrink-0 text-[11px] font-medium tabular-nums text-white/75">
+                {MOD}N
+              </span>
             </TooltipButton>
             <Menu
               className="flex shrink-0"
@@ -1710,9 +1712,9 @@ export function Sidebar() {
                   aria-expanded={open}
                   aria-label={t('nav.newChatOptions')}
                   tooltip={t('nav.newChatOptions')}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+                  className="flex h-9 w-8 shrink-0 items-center justify-center rounded-none border-l border-white/25 bg-accent text-white transition-colors hover:bg-accent-hover"
                 >
-                  <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden />
+                  <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
                 </TooltipButton>
               )}
             />
