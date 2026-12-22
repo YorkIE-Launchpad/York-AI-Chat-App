@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback, Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useActiveSessionId,
@@ -27,6 +27,7 @@ import { SlashCommandMenu } from './SlashCommandMenu';
 import { SubagentTracker } from './SubagentTracker';
 import type { Message, ContentBlock, Skill, ChatLoopStatus } from '../types';
 import { ArrowUp, Square, FolderOpen, RefreshCw, PackageX } from 'lucide-react';
+import { IconTooltipButton, Tooltip } from './ui/Tooltip';
 import {
   useSlashCommands,
   isMeetingSlashSkill,
@@ -76,7 +77,7 @@ import { DictationButton } from './DictationButton';
 import { ClientOutdatedUpdateActions } from './ClientOutdatedUpdateActions';
 import { divisionLabel } from '../../shared/workspace-division';
 
-export function ChatView() {
+export function ChatView({ readOnly = false }: { readOnly?: boolean }) {
   const { t } = useTranslation();
   // Scoped selectors — each subscription only re-renders when its slice changes
   const activeSessionId = useActiveSessionId();
@@ -99,6 +100,7 @@ export function ChatView() {
   const matterChatDraft = useAppStore((s) =>
     activeSessionId ? (s.matterChatDraftBySessionId[activeSessionId] ?? null) : null
   );
+  const composerHidden = readOnly;
   const clearMatterChatDraft = useAppStore((s) => s.clearMatterChatDraft);
   const composerMode = useAppStore((s) => s.composerMode);
   const backendModelsCatalog = useAppStore((s) => s.backendModelsCatalog);
@@ -961,19 +963,25 @@ export function ChatView() {
         title={activeSession.title}
         workspaceLabel={activeDivision ? divisionLabel(activeDivision) : 'York GrowthOS'}
         shared={
-          isSharedChat
+          isSharedChat && !collabBanner?.statusLine
             ? {
                 peerCount: collabState?.connection === 'connected' ? collabPeerNames.length : 0,
               }
             : null
         }
-        canShare={isElectron && !activeSession.incognito}
-        onShare={() => void handleShareChat()}
-        onExport={() => void handleExportChat()}
+        canShare={!composerHidden && isElectron && !activeSession.incognito}
+        onShare={() => {
+          if (!composerHidden) void handleShareChat();
+        }}
+        onExport={() => {
+          if (!composerHidden) void handleExportChat();
+        }}
         onFind={find.openFind}
         findShortcut={findShortcut}
         loopLabel={loopLabel}
-        onStopLoop={() => void handleStopChatLoop()}
+        onStopLoop={() => {
+          if (!composerHidden) void handleStopChatLoop();
+        }}
         connectorCount={activeConnectors.length}
         showConnectorLabel={showConnectorLabel}
         headerRef={headerRef}
@@ -1047,13 +1055,14 @@ export function ChatView() {
                       isStreaming={isStreaming}
                       allMessages={displayedMessages}
                       onRegenerate={
-                        isLastAssistant && !canStop
+                        !composerHidden && isLastAssistant && !canStop
                           ? () => {
                               void continueSession(message.sessionId, '');
                             }
                           : undefined
                       }
                       onEditResend={
+                        !composerHidden &&
                         isLastUser &&
                         !canStop &&
                         message.localStatus !== 'cancelled' &&
@@ -1092,367 +1101,388 @@ export function ChatView() {
       </div>
 
       {/* Composer */}
-      <div className="min-w-0 shrink-0 bg-background">
-        <div className="mx-auto w-full min-w-0 max-w-[820px] space-y-2 px-3 pb-3 pt-1 sm:px-5 lg:px-8">
-          {queuedCount > 0 && (
-            <MessageQueueList
-              messages={queuedMessages}
-              onRemove={handleRemoveQueuedMessage}
-              onSendNow={handleSendQueuedMessageNow}
-              onClearAll={handleClearQueuedMessages}
-            />
-          )}
-          <form
-            onSubmit={handleSubmit}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            className="relative w-full"
-          >
-            <ComposerAttachments
-              images={pastedImages}
-              files={attachedFiles}
-              meetings={attachedMeetings}
-              references={attachedReferences}
-              onRemoveImage={removeImage}
-              onRemoveFile={removeFile}
-              onRemoveMeeting={(meetingId) =>
-                setAttachedMeetings((prev) => prev.filter((item) => item.meetingId !== meetingId))
-              }
-              onToggleMeetingTranscript={(meetingId, include) =>
-                setAttachedMeetings((prev) =>
-                  prev.map((item) =>
-                    item.meetingId === meetingId ? { ...item, includeTranscript: include } : item
-                  )
-                )
-              }
-              onRemoveReference={(reference) =>
-                setAttachedReferences((prev) =>
-                  prev.filter(
-                    (item) =>
-                      !(
-                        item.source === reference.source && item.externalId === reference.externalId
+      {!composerHidden ? (
+        <Fragment>
+          <div className="min-w-0 shrink-0 bg-background">
+            <div className="mx-auto w-full min-w-0 max-w-[820px] space-y-2 px-3 pb-3 pt-1 sm:px-5 lg:px-8">
+              {queuedCount > 0 && (
+                <MessageQueueList
+                  messages={queuedMessages}
+                  onRemove={handleRemoveQueuedMessage}
+                  onSendNow={handleSendQueuedMessageNow}
+                  onClearAll={handleClearQueuedMessages}
+                />
+              )}
+              <form
+                onSubmit={handleSubmit}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                className="relative w-full"
+              >
+                <ComposerAttachments
+                  images={pastedImages}
+                  files={attachedFiles}
+                  meetings={attachedMeetings}
+                  references={attachedReferences}
+                  onRemoveImage={removeImage}
+                  onRemoveFile={removeFile}
+                  onRemoveMeeting={(meetingId) =>
+                    setAttachedMeetings((prev) =>
+                      prev.filter((item) => item.meetingId !== meetingId)
+                    )
+                  }
+                  onToggleMeetingTranscript={(meetingId, include) =>
+                    setAttachedMeetings((prev) =>
+                      prev.map((item) =>
+                        item.meetingId === meetingId
+                          ? { ...item, includeTranscript: include }
+                          : item
                       )
-                  )
-                )
-              }
-            />
+                    )
+                  }
+                  onRemoveReference={(reference) =>
+                    setAttachedReferences((prev) =>
+                      prev.filter(
+                        (item) =>
+                          !(
+                            item.source === reference.source &&
+                            item.externalId === reference.externalId
+                          )
+                      )
+                    )
+                  }
+                />
 
-            <ToolsHealthNote variant="chat" />
+                <ToolsHealthNote variant="chat" />
 
-            <div
-              className={`composer-shell relative flex min-w-0 flex-col gap-2 rounded-[14px] border border-border bg-surface px-3 pb-2 pt-3 shadow-soft transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/15 ${
-                isDragging ? 'border-accent bg-accent/5 ring-[3px] ring-accent/15' : ''
-              }`}
-            >
-              <SlashCommandMenu
-                open={isSlashMenuOpen}
-                skills={slashSkills}
-                selectedIndex={slashSelectedIndex}
-                onSelect={handleSelectSlashSkill}
-                onHoverIndex={setSlashSelectedIndex}
-                onClose={closeSlashMenu}
-              />
+                <div
+                  className={`composer-shell relative flex min-w-0 flex-col gap-2 rounded-[14px] border border-border bg-surface px-3 pb-2 pt-3 shadow-soft transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/15 ${
+                    isDragging ? 'border-accent bg-accent/5 ring-[3px] ring-accent/15' : ''
+                  }`}
+                >
+                  <SlashCommandMenu
+                    open={isSlashMenuOpen}
+                    skills={slashSkills}
+                    selectedIndex={slashSelectedIndex}
+                    onSelect={handleSelectSlashSkill}
+                    onHoverIndex={setSlashSelectedIndex}
+                    onClose={closeSlashMenu}
+                  />
 
-              <textarea
-                ref={textareaRef}
-                value={prompt}
-                spellCheck={true}
-                onChange={(e) => {
-                  setPrompt(e.target.value);
-                  setCursorIndex(e.target.selectionStart ?? e.target.value.length);
-                  adjustTextareaHeight();
-                }}
-                onSelect={(e) => {
-                  const target = e.target as HTMLTextAreaElement;
-                  setCursorIndex(target.selectionStart ?? target.value.length);
-                }}
-                onKeyUp={(e) => {
-                  const target = e.target as HTMLTextAreaElement;
-                  setCursorIndex(target.selectionStart ?? target.value.length);
-                }}
-                onClick={(e) => {
-                  const target = e.target as HTMLTextAreaElement;
-                  setCursorIndex(target.selectionStart ?? target.value.length);
-                }}
-                onCompositionStart={() => {
-                  isComposingRef.current = true;
-                }}
-                onCompositionEnd={() => {
-                  isComposingRef.current = false;
-                }}
-                onPaste={handlePaste}
-                onKeyDown={(e) => {
-                  if (isSlashMenuOpen) {
-                    if (e.key === 'ArrowDown') {
-                      e.preventDefault();
-                      moveSlashSelection(1);
-                      return;
-                    }
-                    if (e.key === 'ArrowUp') {
-                      e.preventDefault();
-                      moveSlashSelection(-1);
-                      return;
-                    }
-                    if (
-                      (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) &&
-                      slashSelectedSkill
-                    ) {
+                  <textarea
+                    ref={textareaRef}
+                    value={prompt}
+                    spellCheck={true}
+                    onChange={(e) => {
+                      setPrompt(e.target.value);
+                      setCursorIndex(e.target.selectionStart ?? e.target.value.length);
+                      adjustTextareaHeight();
+                    }}
+                    onSelect={(e) => {
+                      const target = e.target as HTMLTextAreaElement;
+                      setCursorIndex(target.selectionStart ?? target.value.length);
+                    }}
+                    onKeyUp={(e) => {
+                      const target = e.target as HTMLTextAreaElement;
+                      setCursorIndex(target.selectionStart ?? target.value.length);
+                    }}
+                    onClick={(e) => {
+                      const target = e.target as HTMLTextAreaElement;
+                      setCursorIndex(target.selectionStart ?? target.value.length);
+                    }}
+                    onCompositionStart={() => {
+                      isComposingRef.current = true;
+                    }}
+                    onCompositionEnd={() => {
+                      isComposingRef.current = false;
+                    }}
+                    onPaste={handlePaste}
+                    onKeyDown={(e) => {
+                      if (isSlashMenuOpen) {
+                        if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          moveSlashSelection(1);
+                          return;
+                        }
+                        if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          moveSlashSelection(-1);
+                          return;
+                        }
+                        if (
+                          (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) &&
+                          slashSelectedSkill
+                        ) {
+                          if (
+                            e.nativeEvent.isComposing ||
+                            isComposingRef.current ||
+                            e.keyCode === 229
+                          ) {
+                            return;
+                          }
+                          e.preventDefault();
+                          handleSelectSlashSkill(slashSelectedSkill);
+                          return;
+                        }
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          closeSlashMenu();
+                          return;
+                        }
+                      }
                       if (
-                        e.nativeEvent.isComposing ||
-                        isComposingRef.current ||
-                        e.keyCode === 229
+                        !e.nativeEvent.isComposing &&
+                        !isComposingRef.current &&
+                        handleComposerTextKeyDown(e, e.currentTarget)
                       ) {
                         return;
                       }
-                      e.preventDefault();
-                      handleSelectSlashSkill(slashSelectedSkill);
-                      return;
-                    }
-                    if (e.key === 'Escape') {
-                      e.preventDefault();
-                      closeSlashMenu();
-                      return;
-                    }
-                  }
-                  if (
-                    !e.nativeEvent.isComposing &&
-                    !isComposingRef.current &&
-                    handleComposerTextKeyDown(e, e.currentTarget)
-                  ) {
-                    return;
-                  }
-                  // Enter to send, Shift+Enter for new line
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    if (e.nativeEvent.isComposing || isComposingRef.current || e.keyCode === 229) {
-                      return;
-                    }
-                    e.preventDefault();
-                    handleSubmit();
-                  }
-                }}
-                placeholder={
-                  composerMode === 'image'
-                    ? t('composer.imagePromptPlaceholder')
-                    : t('chat.typeMessageSkillHint')
-                }
-                disabled={isSubmitting || collabBlocksComposer || sharedDocBlocksComposer}
-                rows={1}
-                className="w-full min-w-0 resize-none overflow-hidden border-none bg-transparent px-0.5 py-0.5 text-[14.5px] leading-6 text-text-primary outline-none placeholder:text-text-muted"
-              />
-
-              <div className="composer-toolbar">
-                <div className="flex min-w-0 items-center gap-1">
-                  <ComposerAttachMenu
-                    menuRef={attachMenuRef}
-                    open={attachMenuOpen}
-                    onToggle={() => {
-                      setLoopMenuOpen(false);
-                      setAttachMenuOpen((open) => !open);
+                      // Enter to send, Shift+Enter for new line
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        if (
+                          e.nativeEvent.isComposing ||
+                          isComposingRef.current ||
+                          e.keyCode === 229
+                        ) {
+                          return;
+                        }
+                        e.preventDefault();
+                        handleSubmit();
+                      }
                     }}
-                    onClose={() => setAttachMenuOpen(false)}
-                    filesOnly={textOnly}
-                    workingDir={
-                      isElectron && activeSessionId
-                        ? {
-                            label: activeSession.cwd
-                              ? activeSession.cwd.split(/[/\\]/).pop() || activeSession.cwd
-                              : t('welcome.changeWorkingFolder'),
-                            title: isSessionRunning
-                              ? t('welcome.changeWorkingFolderWhileRunning')
-                              : activeSession.cwd || undefined,
-                            disabled: isSessionRunning,
-                            onChange: () => void handleChangeWorkingDir(),
-                          }
-                        : null
+                    placeholder={
+                      composerMode === 'image'
+                        ? t('composer.imagePromptPlaceholder')
+                        : t('chat.typeMessageSkillHint')
                     }
-                    onAttachFiles={() => void handleFileSelect()}
-                    onMentionSkill={
-                      skillsDisabled
-                        ? null
-                        : () => {
-                            openSkillPicker();
-                            requestAnimationFrame(() => textareaRef.current?.focus());
-                          }
-                    }
-                    onAttachMeeting={
-                      meetingsReferenceAllowed ? () => setMeetingPickerOpen(true) : null
-                    }
-                    onPickReference={isElectron ? setReferencePickerSource : null}
-                    skillsToggle={
-                      activeSessionId
-                        ? {
-                            disabled: skillsDisabled,
-                            onToggle: () =>
-                              setSessionSkillsDisabled(activeSessionId, !skillsDisabled),
-                          }
-                        : null
-                    }
+                    disabled={isSubmitting || collabBlocksComposer || sharedDocBlocksComposer}
+                    rows={1}
+                    className="w-full min-w-0 resize-none overflow-hidden border-none bg-transparent px-0.5 py-0.5 text-[14.5px] leading-6 text-text-primary outline-none placeholder:text-text-muted"
                   />
 
-                  <ComposerModeDropdown disabled={isSubmitting} />
-
-                  {!textOnly && skillsDisabled && activeSessionId && (
-                    <button
-                      type="button"
-                      onClick={() => setSessionSkillsDisabled(activeSessionId, false)}
-                      className="flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
-                      title={t('skills.enableForChat')}
-                    >
-                      <PackageX className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{t('skills.disabledForChatBadge')}</span>
-                    </button>
-                  )}
-
-                  {!textOnly && isElectron && activeSession.cwd && (
-                    <button
-                      type="button"
-                      onClick={() => void handleChangeWorkingDir()}
-                      disabled={isSessionRunning}
-                      className="composer-working-dir flex h-8 min-w-0 max-w-[10rem] shrink items-center gap-1 rounded-lg px-2 text-xs text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-text-muted"
-                      title={
-                        isSessionRunning
-                          ? t('welcome.changeWorkingFolderWhileRunning')
-                          : `${t('welcome.changeWorkingFolder')}: ${activeSession.cwd}`
-                      }
-                    >
-                      <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{activeSession.cwd.split(/[/\\]/).pop()}</span>
-                    </button>
-                  )}
-
-                  {!textOnly && isElectron && (
-                    <div className="relative" ref={loopMenuRef}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAttachMenuOpen(false);
-                          setLoopMenuOpen((open) => !open);
+                  <div className="composer-toolbar">
+                    <div className="flex min-w-0 items-center gap-1">
+                      <ComposerAttachMenu
+                        menuRef={attachMenuRef}
+                        open={attachMenuOpen}
+                        onToggle={() => {
+                          setLoopMenuOpen(false);
+                          setAttachMenuOpen((open) => !open);
                         }}
-                        className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                          chatLoopStatus || loopMenuOpen
-                            ? 'bg-accent/10 text-accent hover:bg-accent/15'
-                            : 'text-text-muted hover:bg-surface-hover hover:text-text-primary'
-                        }`}
-                        title={t('loop.menuButton')}
-                        aria-label={t('loop.menuButton')}
-                        aria-expanded={loopMenuOpen}
-                        aria-haspopup="dialog"
-                      >
-                        <RefreshCw className="h-4 w-4" />
-                      </button>
-                      <ChatLoopPanel
-                        open={loopMenuOpen}
-                        initialText={prompt.trim()}
-                        activeStatus={chatLoopStatus}
-                        onClose={() => setLoopMenuOpen(false)}
-                        onStart={async ({
-                          kind,
-                          prompt: loopPrompt,
-                          intervalMs,
-                          maxIterations,
-                        }) => {
-                          await startChatLoop({
-                            kind,
-                            prompt: loopPrompt,
-                            intervalMs,
-                            maxIterations,
-                          });
-                          setPrompt('');
-                          if (textareaRef.current) textareaRef.current.value = '';
-                        }}
-                        onStop={async () => {
-                          await handleStopChatLoop();
-                        }}
+                        onClose={() => setAttachMenuOpen(false)}
+                        filesOnly={textOnly}
+                        workingDir={
+                          isElectron && activeSessionId
+                            ? {
+                                label: activeSession.cwd
+                                  ? activeSession.cwd.split(/[/\\]/).pop() || activeSession.cwd
+                                  : t('welcome.changeWorkingFolder'),
+                                title: isSessionRunning
+                                  ? t('welcome.changeWorkingFolderWhileRunning')
+                                  : activeSession.cwd || undefined,
+                                disabled: isSessionRunning,
+                                onChange: () => void handleChangeWorkingDir(),
+                              }
+                            : null
+                        }
+                        onAttachFiles={() => void handleFileSelect()}
+                        onMentionSkill={
+                          skillsDisabled
+                            ? null
+                            : () => {
+                                openSkillPicker();
+                                requestAnimationFrame(() => textareaRef.current?.focus());
+                              }
+                        }
+                        onAttachMeeting={
+                          meetingsReferenceAllowed ? () => setMeetingPickerOpen(true) : null
+                        }
+                        onPickReference={isElectron ? setReferencePickerSource : null}
+                        skillsToggle={
+                          activeSessionId
+                            ? {
+                                disabled: skillsDisabled,
+                                onToggle: () =>
+                                  setSessionSkillsDisabled(activeSessionId, !skillsDisabled),
+                              }
+                            : null
+                        }
                       />
+
+                      <ComposerModeDropdown disabled={isSubmitting} />
+
+                      {!textOnly && skillsDisabled && activeSessionId && (
+                        <Tooltip label={t('skills.enableForChat')} side="top">
+                          <button
+                            type="button"
+                            onClick={() => setSessionSkillsDisabled(activeSessionId, false)}
+                            className="flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+                            aria-label={t('skills.enableForChat')}
+                          >
+                            <PackageX className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">{t('skills.disabledForChatBadge')}</span>
+                          </button>
+                        </Tooltip>
+                      )}
+
+                      {!textOnly && isElectron && activeSession.cwd && (
+                        <Tooltip
+                          label={
+                            isSessionRunning
+                              ? t('welcome.changeWorkingFolderWhileRunning')
+                              : `${t('welcome.changeWorkingFolder')}: ${activeSession.cwd}`
+                          }
+                          side="top"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => void handleChangeWorkingDir()}
+                            disabled={isSessionRunning}
+                            className="composer-working-dir flex h-8 min-w-0 max-w-[10rem] shrink items-center gap-1 rounded-lg px-2 text-xs text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-text-muted"
+                            aria-label={t('welcome.changeWorkingFolder')}
+                          >
+                            <FolderOpen className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">
+                              {activeSession.cwd.split(/[/\\]/).pop()}
+                            </span>
+                          </button>
+                        </Tooltip>
+                      )}
+
+                      {!textOnly && isElectron && (
+                        <div className="relative" ref={loopMenuRef}>
+                          <IconTooltipButton
+                            type="button"
+                            onClick={() => {
+                              setAttachMenuOpen(false);
+                              setLoopMenuOpen((open) => !open);
+                            }}
+                            className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+                              chatLoopStatus || loopMenuOpen
+                                ? 'bg-accent/10 text-accent hover:bg-accent/15'
+                                : 'text-text-muted hover:bg-surface-hover hover:text-text-primary'
+                            }`}
+                            tooltip={t('loop.menuButton')}
+                            aria-expanded={loopMenuOpen}
+                            aria-haspopup="dialog"
+                          >
+                            <RefreshCw className="h-4 w-4" />
+                          </IconTooltipButton>
+                          <ChatLoopPanel
+                            open={loopMenuOpen}
+                            initialText={prompt.trim()}
+                            activeStatus={chatLoopStatus}
+                            onClose={() => setLoopMenuOpen(false)}
+                            onStart={async ({
+                              kind,
+                              prompt: loopPrompt,
+                              intervalMs,
+                              maxIterations,
+                            }) => {
+                              await startChatLoop({
+                                kind,
+                                prompt: loopPrompt,
+                                intervalMs,
+                                maxIterations,
+                              });
+                              setPrompt('');
+                              if (textareaRef.current) textareaRef.current.value = '';
+                            }}
+                            onStop={async () => {
+                              await handleStopChatLoop();
+                            }}
+                          />
+                        </div>
+                      )}
                     </div>
-                  )}
+
+                    <div className="composer-toolbar-end">
+                      {!textOnly && <ThinkingModeToggle />}
+                      {!textOnly && <ModelSelector />}
+                      <HubBudgetMeter />
+
+                      {dictationAvailable && (
+                        <DictationButton
+                          status={dictationStatus}
+                          errorKind={dictationErrorKind}
+                          disabled={isSubmitting}
+                          onToggle={toggleDictation}
+                        />
+                      )}
+
+                      {canStop && (
+                        <IconTooltipButton
+                          type="button"
+                          onClick={handleStop}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-text-primary transition-colors hover:border-error/40 hover:bg-error/10 hover:text-error"
+                          tooltip={t('chat.stop')}
+                        >
+                          <Square className="h-3 w-3 fill-current" />
+                        </IconTooltipButton>
+                      )}
+                      <IconTooltipButton
+                        type="submit"
+                        disabled={!hasDraftContent || isSubmitting}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+                        tooltip={t('chat.sendMessage')}
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </IconTooltipButton>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="composer-toolbar-end">
-                  {!textOnly && <ThinkingModeToggle />}
-                  {!textOnly && <ModelSelector />}
-                  <HubBudgetMeter />
+                {dictationStatus === 'error' && dictationErrorKind === 'client_outdated' ? (
+                  <ClientOutdatedUpdateActions className="mt-2" />
+                ) : null}
 
-                  {dictationAvailable && (
-                    <DictationButton
-                      status={dictationStatus}
-                      errorKind={dictationErrorKind}
-                      disabled={isSubmitting}
-                      onToggle={toggleDictation}
-                    />
-                  )}
+                <YorkLlmRoutineTip prompt={prompt} />
 
-                  {canStop && (
-                    <button
-                      type="button"
-                      onClick={handleStop}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-text-primary transition-colors hover:border-error/40 hover:bg-error/10 hover:text-error"
-                      title={t('chat.stop')}
-                      aria-label={t('chat.stop')}
-                    >
-                      <Square className="h-3 w-3 fill-current" />
-                    </button>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={!hasDraftContent || isSubmitting}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
-                    title={t('chat.sendMessage')}
-                    aria-label={t('chat.sendMessage')}
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+                <p className="mt-2 text-center text-[11px] text-text-muted/70">
+                  {t('chat.disclaimer')}
+                </p>
+              </form>
             </div>
-
-            {dictationStatus === 'error' && dictationErrorKind === 'client_outdated' ? (
-              <ClientOutdatedUpdateActions className="mt-2" />
-            ) : null}
-
-            <YorkLlmRoutineTip prompt={prompt} />
-
-            <p className="mt-2 text-center text-[11px] text-text-muted/70">
-              {t('chat.disclaimer')}
-            </p>
-          </form>
-        </div>
-      </div>
-      <MeetingPicker
-        open={meetingPickerOpen}
-        onClose={() => setMeetingPickerOpen(false)}
-        excludeIds={attachedMeetings.map((item) => item.meetingId)}
-        onSelect={(meeting) => {
-          setAttachedMeetings((prev) =>
-            prev.some((item) => item.meetingId === meeting.meetingId) ? prev : [...prev, meeting]
-          );
-        }}
-      />
-      <ConnectorReferencePicker
-        open={referencePickerSource !== null}
-        source={referencePickerSource}
-        onClose={() => setReferencePickerSource(null)}
-        excludeIds={attachedReferences.map((item) => item.externalId)}
-        onSelect={(item) => {
-          setAttachedReferences((prev) =>
-            prev.some((ref) => ref.source === item.source && ref.externalId === item.externalId)
-              ? prev
-              : [
-                  ...prev,
-                  {
-                    type: 'external_reference',
-                    source: item.source,
-                    externalId: item.externalId,
-                    title: item.title,
-                    url: item.url,
-                    subtitle: item.subtitle,
-                    meta: item.meta,
-                  },
-                ]
-          );
-        }}
-      />
+          </div>
+          <MeetingPicker
+            open={meetingPickerOpen}
+            onClose={() => setMeetingPickerOpen(false)}
+            excludeIds={attachedMeetings.map((item) => item.meetingId)}
+            onSelect={(meeting) => {
+              setAttachedMeetings((prev) =>
+                prev.some((item) => item.meetingId === meeting.meetingId)
+                  ? prev
+                  : [...prev, meeting]
+              );
+            }}
+          />
+          <ConnectorReferencePicker
+            open={referencePickerSource !== null}
+            source={referencePickerSource}
+            onClose={() => setReferencePickerSource(null)}
+            excludeIds={attachedReferences.map((item) => item.externalId)}
+            onSelect={(item) => {
+              setAttachedReferences((prev) =>
+                prev.some((ref) => ref.source === item.source && ref.externalId === item.externalId)
+                  ? prev
+                  : [
+                      ...prev,
+                      {
+                        type: 'external_reference',
+                        source: item.source,
+                        externalId: item.externalId,
+                        title: item.title,
+                        url: item.url,
+                        subtitle: item.subtitle,
+                        meta: item.meta,
+                      },
+                    ]
+              );
+            }}
+          />
+        </Fragment>
+      ) : null}
     </div>
   );
 }

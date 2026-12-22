@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Ghost, Hourglass, Lock, Users, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { TooltipButton } from '../ui/Tooltip';
 
 type Tone = 'neutral' | 'warning';
 
@@ -18,24 +19,28 @@ function Banner({
   const { t } = useTranslation();
   return (
     <div
-      className={`flex shrink-0 items-center gap-2 border-b px-4 py-2 text-[12.5px] lg:px-6 ${
+      className={`flex shrink-0 items-center gap-2.5 border-b px-4 py-2 text-[12.5px] leading-5 lg:px-6 ${
         tone === 'warning'
           ? 'border-warning/25 bg-warning/10 text-text-primary'
           : 'border-border-muted bg-surface/60 text-text-secondary'
       }`}
     >
-      {icon ? <span className="shrink-0 text-text-muted">{icon}</span> : null}
+      {icon ? (
+        <span className="flex h-5 min-w-[2.75rem] max-w-[30%] shrink-0 items-center text-text-muted">
+          {icon}
+        </span>
+      ) : null}
       <div className="min-w-0 flex-1">{children}</div>
       {onDismiss ? (
-        <button
+        <TooltipButton
           type="button"
           className="shrink-0 rounded p-0.5 text-text-muted hover:text-text-primary"
           onClick={onDismiss}
-          title={t('loop.dismissNotice')}
+          tooltip={t('loop.dismissNotice')}
           aria-label={t('loop.dismissNotice')}
         >
           <X className="h-3.5 w-3.5" />
-        </button>
+        </TooltipButton>
       ) : null}
     </div>
   );

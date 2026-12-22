@@ -53,6 +53,7 @@ import { MeetingTranscriptBubble } from './MeetingTranscriptBubble';
 import { LiveAssistActivityBlock } from './LiveAssistActivityBlock';
 import { CitationChip, CitationList } from './Citations';
 import { CITE_PROTOCOL, linkCitationMarkers, splitSources } from '../../utils/citations';
+import { TooltipButton } from '../ui/Tooltip';
 
 const MessageMarkdown = lazy(() =>
   import('../MessageMarkdown').then((module) => ({ default: module.MessageMarkdown }))
@@ -114,7 +115,7 @@ export const ContentBlockView = memo(function ContentBlockView({
     resolvePathAgainstWorkspace(value, currentWorkingDir);
 
   const renderFileButton = (value: string, key?: string) => (
-    <button
+    <TooltipButton
       key={key}
       type="button"
       onClick={async () => {
@@ -144,10 +145,10 @@ export const ContentBlockView = memo(function ContentBlockView({
         }
       }}
       className={getFileLinkButtonClassName()}
-      title={resolveFilePath(value)}
+      tooltip={resolveFilePath(value)}
     >
       {value}
-    </button>
+    </TooltipButton>
   );
 
   const renderFileMentionParts = (
@@ -204,14 +205,14 @@ export const ContentBlockView = memo(function ContentBlockView({
         const memoryId = parseMemoryHref(href);
         if (memoryId) {
           return (
-            <button
+            <TooltipButton
               type="button"
               onClick={() => setMemorySourceId(memoryId)}
               className={getFileLinkButtonClassName()}
-              title={memoryId}
+              tooltip={memoryId}
             >
               {children}
-            </button>
+            </TooltipButton>
           );
         }
 
@@ -225,7 +226,7 @@ export const ContentBlockView = memo(function ContentBlockView({
             resolveLocalFilePathFromHref(href, currentWorkingDir));
         if (localFilePath) {
           return (
-            <button
+            <TooltipButton
               type="button"
               onClick={async () => {
                 if (typeof window === 'undefined' || !window.electronAPI?.showItemInFolder) {
@@ -255,10 +256,10 @@ export const ContentBlockView = memo(function ContentBlockView({
                 }
               }}
               className={getFileLinkButtonClassName()}
-              title={localFilePath}
+              tooltip={localFilePath}
             >
               {children}
-            </button>
+            </TooltipButton>
           );
         }
 
@@ -436,12 +437,13 @@ export const ContentBlockView = memo(function ContentBlockView({
 
       // Simple text display for user messages, Markdown for assistant
       if (isUser) {
+        const displayText = isStreaming ? text : text.trimEnd();
         return (
           <p
             {...directionProps}
-            className={`text-text-primary whitespace-pre-wrap break-words break-anywhere ${alignmentClass}`}
+            className={`text-text-primary whitespace-pre-wrap break-words ${alignmentClass}`}
           >
-            {text}
+            {displayText}
             {isStreaming && <span className="inline-block w-2 h-4 bg-accent ml-1 animate-pulse" />}
           </p>
         );

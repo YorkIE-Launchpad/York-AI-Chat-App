@@ -11,6 +11,7 @@ import { ToolStepsGroup } from './message/ToolStepsGroup';
 import { ClientOutdatedUpdateActions } from './ClientOutdatedUpdateActions';
 import { shouldShowMcpSourcesFooter } from '../utils/mcp-sources';
 import { formatAppDateTime } from '../utils/i18n-format';
+import { TooltipButton } from './ui/Tooltip';
 
 /** Keep images and files; replace every text block with one edited prompt. */
 function contentWithEditedText(blocks: ContentBlock[], text: string): ContentBlock[] {
@@ -210,11 +211,11 @@ export const MessageCard = memo(function MessageCard({
   };
 
   const copyButton = (className: string) => (
-    <button
+    <TooltipButton
       type="button"
       onClick={() => void handleCopy()}
       className={className}
-      title={copied ? t('messageCard.copied') : t('messageCard.copyMessage')}
+      tooltip={copied ? t('messageCard.copied') : t('messageCard.copyMessage')}
       aria-label={copied ? t('messageCard.copied') : t('messageCard.copyMessage')}
     >
       {copied ? (
@@ -222,7 +223,7 @@ export const MessageCard = memo(function MessageCard({
       ) : (
         <Copy className="w-3.5 h-3.5 text-text-muted" aria-hidden />
       )}
-    </button>
+    </TooltipButton>
   );
 
   return (
@@ -260,8 +261,8 @@ export const MessageCard = memo(function MessageCard({
           <div className="flex min-w-0 max-w-full flex-col items-end gap-1 group/message">
             <div className="flex min-w-0 max-w-full items-start justify-end gap-2">
               <div
-                className={`message-user min-w-0 break-words px-3.5 py-2.5 ${
-                  editing ? '!w-[min(28rem,70vw)] !max-w-full' : 'w-fit max-w-[90%]'
+                className={`message-user break-words px-3.5 py-2.5 ${
+                  editing ? '!block !w-[min(28rem,70vw)] !max-w-full' : 'max-w-[90%]'
                 } ${isCancelled ? 'opacity-55' : ''}`}
                 aria-label={isCancelled ? t('messageCard.cancelledAria') : undefined}
               >
@@ -328,15 +329,15 @@ export const MessageCard = memo(function MessageCard({
               {!editing && (onEditResend || textToCopy) ? (
                 <div className="mt-1 flex flex-col gap-1 opacity-0 transition-all group-hover/message:opacity-100 focus-within:opacity-100">
                   {onEditResend ? (
-                    <button
+                    <TooltipButton
                       type="button"
                       onClick={startEditing}
                       className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md bg-surface-muted hover:bg-surface-active"
-                      title={t('messageCard.editPrompt')}
+                      tooltip={t('messageCard.editPrompt')}
                       aria-label={t('messageCard.editPrompt')}
                     >
                       <Pencil className="h-3.5 w-3.5 text-text-muted" aria-hidden />
-                    </button>
+                    </TooltipButton>
                   ) : null}
                   {textToCopy
                     ? copyButton(
@@ -391,15 +392,15 @@ export const MessageCard = memo(function MessageCard({
                 'inline-flex items-center justify-center gap-1.5 h-8 min-w-8 px-2 rounded-lg text-text-muted hover:text-text-secondary hover:bg-surface-muted transition-colors'
               )}
               {onRegenerate ? (
-                <button
+                <TooltipButton
                   type="button"
                   onClick={onRegenerate}
                   className="inline-flex items-center justify-center gap-1.5 h-8 min-w-8 px-2 rounded-lg text-text-muted hover:text-text-secondary hover:bg-surface-muted transition-colors"
-                  title={t('messageCard.regenerate')}
+                  tooltip={t('messageCard.regenerate')}
                   aria-label={t('messageCard.regenerate')}
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-text-muted" aria-hidden />
-                </button>
+                </TooltipButton>
               ) : null}
               {messageTimeLabel ? (
                 <span className="ml-1 text-[11px] text-text-muted" title={messageTimeLabel}>

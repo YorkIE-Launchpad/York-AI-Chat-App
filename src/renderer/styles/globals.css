@@ -234,8 +234,10 @@
   .message-user {
     @apply bg-surface-active/70 border border-border-subtle text-[14px] leading-[1.55];
     border-radius: 14px 14px 4px 14px;
-    width: fit-content;
+    /* inline-block hugs the longest line; block children inside fit-content parents stretch. */
+    display: inline-block;
     max-width: 90%;
+    vertical-align: top;
   }
 
   /* Assistant answers — same sans as the UI, tuned for reading */

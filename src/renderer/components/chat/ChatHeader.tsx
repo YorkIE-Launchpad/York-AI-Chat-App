@@ -1,6 +1,15 @@
 import type { RefObject } from 'react';
 import { FileUp, Plug, RefreshCw, Search, Share2, Users, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { parseChatPopoutSessionIdFromHash } from '../../../shared/chat-popout';
+import { IconTooltipButton, Tooltip } from '../ui/Tooltip';
+
+const isMac = typeof window !== 'undefined' && window.electronAPI?.platform === 'darwin';
+
+function isChatPopoutWindow(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(parseChatPopoutSessionIdFromHash(window.location.hash));
+}
 
 interface ChatHeaderProps {
   title: string;
@@ -45,50 +54,59 @@ export function ChatHeader({
 }: ChatHeaderProps) {
   const { t } = useTranslation();
   const connectorText = t('chat.connectorCount', { count: connectorCount });
+  const findHint = t('chat.find.openHint', { shortcut: findShortcut });
+  const macPopoutChrome = isMac && isChatPopoutWindow();
 
   return (
     <div
       ref={headerRef}
-      className="relative flex h-12 shrink-0 items-center gap-2.5 border-b border-border-muted bg-background/88 px-4 backdrop-blur-md lg:px-6"
+      className={`relative flex h-12 shrink-0 items-center gap-2.5 border-b border-border-muted bg-background/88 backdrop-blur-md ${
+        macPopoutChrome ? 'titlebar-drag pl-20 pr-4 lg:pr-6' : 'px-4 lg:px-6'
+      }`}
     >
-      <span
-        className="max-w-[30%] shrink-0 truncate rounded-md border border-border-subtle bg-surface px-1.5 py-0.5 text-[11px] font-medium text-text-secondary"
-        title={workspaceLabel}
-      >
-        {workspaceLabel}
-      </span>
-      <h2
-        className="min-w-0 flex-1 truncate text-[14px] font-semibold tracking-[-0.005em] text-text-primary"
-        title={title}
-      >
-        {title}
+      <Tooltip label={workspaceLabel}>
+        <span className="titlebar-no-drag max-w-[9rem] shrink-0 truncate rounded-md border border-border-subtle bg-surface px-1.5 py-0.5 text-[11px] font-medium leading-5 text-text-secondary">
+          {workspaceLabel}
+        </span>
+      </Tooltip>
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+        <Tooltip label={title}>
+          <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold leading-5 tracking-[-0.005em] text-text-primary">
+            {title}
+          </h2>
+        </Tooltip>
         {shared ? (
-          <span className="ml-2 inline-flex items-center gap-1 rounded-md bg-surface-hover px-1.5 py-0.5 align-middle text-[10.5px] font-medium text-text-muted">
-            <Users className="h-3 w-3" />
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-surface-hover px-1.5 py-0.5 text-[10.5px] font-medium leading-5 text-text-muted">
+            <Users className="h-3 w-3 shrink-0" />
             {t('chat.collabSharedBadge')}
             {shared.peerCount > 0 ? ` · ${shared.peerCount}` : null}
           </span>
         ) : null}
-      </h2>
-      <div ref={rightActionsRef} className="relative flex shrink-0 items-center gap-1">
+      </div>
+      <div
+        ref={rightActionsRef}
+        className="titlebar-no-drag relative flex shrink-0 items-center gap-1"
+      >
         {loopLabel ? (
-          <button
-            type="button"
-            onClick={onStopLoop}
-            className="group mr-1 flex max-w-[10rem] shrink-0 items-center gap-1.5 rounded-full border border-accent/25 bg-accent/10 px-2.5 py-1 text-xs font-medium text-accent-text transition-colors hover:bg-accent/15"
-            title={t('loop.stopButton')}
-          >
-            <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin [animation-duration:3s]" />
-            <span className="truncate">{loopLabel}</span>
-            <X className="h-3 w-3 shrink-0 opacity-60 group-hover:opacity-100" />
-          </button>
+          <Tooltip label={t('loop.stopButton')} side="bottom">
+            <button
+              type="button"
+              onClick={onStopLoop}
+              className="group mr-1 flex max-w-[10rem] shrink-0 items-center gap-1.5 rounded-full border border-accent/25 bg-accent/10 px-2.5 py-1 text-xs font-medium text-accent-text transition-colors hover:bg-accent/15"
+              aria-label={t('loop.stopButton')}
+            >
+              <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin [animation-duration:3s]" />
+              <span className="truncate">{loopLabel}</span>
+              <X className="h-3 w-3 shrink-0 opacity-60 group-hover:opacity-100" />
+            </button>
+          </Tooltip>
         ) : null}
         {connectorCount > 0 ? (
           <>
             <div
               ref={connectorMeasureRef}
               aria-hidden="true"
-              className="pointer-events-none absolute left-0 top-0 -z-10 opacity-0"
+              className="pointer-events-none fixed -left-[9999px] top-0 opacity-0"
             >
               <div className="flex items-center gap-1.5 px-2.5 py-1">
                 <Plug className="h-3.5 w-3.5" />
@@ -107,35 +125,36 @@ export function ChatHeader({
             </div>
           </>
         ) : null}
-        <button
+        <IconTooltipButton
           type="button"
           onClick={onFind}
           className={iconButton}
-          title={t('chat.find.openHint', { shortcut: findShortcut })}
+          tooltip={findHint}
+          tooltipSide="bottom"
           aria-label={t('chat.find.label')}
         >
           <Search className="h-4 w-4" />
-        </button>
-        <button
+        </IconTooltipButton>
+        <IconTooltipButton
           type="button"
           onClick={onShare}
           disabled={!canShare}
           className={iconButton}
-          title={t('chat.shareChat')}
-          aria-label={t('chat.shareChat')}
+          tooltip={t('chat.shareChat')}
+          tooltipSide="bottom"
         >
           <Share2 className="h-4 w-4" />
-        </button>
-        <button
+        </IconTooltipButton>
+        <IconTooltipButton
           type="button"
           onClick={onExport}
           disabled={!canShare}
           className={iconButton}
-          title={t('chat.exportChat')}
-          aria-label={t('chat.exportChat')}
+          tooltip={t('sidebar.exportSession')}
+          tooltipSide="bottom"
         >
           <FileUp className="h-4 w-4" />
-        </button>
+        </IconTooltipButton>
       </div>
     </div>
   );
