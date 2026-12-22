@@ -26,6 +26,7 @@ function makeConfig(timeoutMs: number): AppConfig {
     defaultWorkdir: '',
     globalSkillsPath: '',
     enableDevLogs: false,
+    multiWindowChat: false,
     theme: 'light',
     sandboxEnabled: false,
     memoryEnabled: true,

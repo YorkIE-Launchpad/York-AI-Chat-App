@@ -198,6 +198,7 @@ export class SessionManager {
     Array<{ prompt: string; content?: ContentBlock[]; broadcastUserMessage?: boolean }>
   > = new Map();
   private pendingPermissionTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  private pendingPermissionSessionIds: Map<string, string> = new Map();
   private pendingPermissions: Map<
     string,
     (result: PermissionResult, editedInput?: Record<string, unknown>) => void
@@ -1277,7 +1278,12 @@ export class SessionManager {
    * clears the cached agent session so the next turn rebuilds history from what
    * remains, then queues the edited prompt.
    */
-  async editLastPrompt(sessionId: string, prompt: string, content?: ContentBlock[]): Promise<void> {
+  async editLastPrompt(
+    sessionId: string,
+    prompt: string,
+    content?: ContentBlock[],
+    options?: { broadcastUserMessage?: boolean }
+  ): Promise<void> {
     log('[SessionManager] Editing last prompt:', sessionId);
 
     const session = this.loadSession(sessionId);
@@ -1293,7 +1299,7 @@ export class SessionManager {
     this.collabHooks?.assertCanPrompt?.(sessionId);
     this.truncateFromLastUserMessage(sessionId);
     this.agentRunner?.clearSdkSession?.(sessionId);
-    this.enqueuePrompt(session, prompt, content);
+    this.enqueuePrompt(session, prompt, content, options);
   }
 
   /** Delete the last user message and every message after it. */
@@ -2304,6 +2310,7 @@ export class SessionManager {
     this.titleGenerationTokens.delete(sessionId);
     // Unblock AskUserQuestion first, then abort the pi agent so it does not
     // continue after a cancelled "proceed with assumptions" tool result.
+    this.dismissSessionPermissions(sessionId);
     this.askUserQuestionExtension?.dismissSessionQuestions(sessionId, 'session stopped');
     this.sleepToolExtension?.dismissSessionSleeps(sessionId, 'session stopped');
     this.agentRunner.cancel(sessionId);
@@ -3247,9 +3254,37 @@ export class SessionManager {
     if (resolver) {
       resolver(result, editedInput);
       this.pendingPermissions.delete(toolUseId);
+      this.pendingPermissionSessionIds.delete(toolUseId);
       return true;
     }
     return false;
+  }
+
+  /** Deny in-flight permission prompts on stop/delete; never auto-approve after stop. */
+  private dismissSessionPermissions(sessionId: string): void {
+    const toolUseIds: string[] = [];
+    for (const [toolUseId, sid] of this.pendingPermissionSessionIds) {
+      if (sid === sessionId) {
+        toolUseIds.push(toolUseId);
+      }
+    }
+    for (const toolUseId of toolUseIds) {
+      const timer = this.pendingPermissionTimers.get(toolUseId);
+      if (timer) {
+        clearTimeout(timer);
+        this.pendingPermissionTimers.delete(toolUseId);
+      }
+      const resolver = this.pendingPermissions.get(toolUseId);
+      if (resolver) {
+        resolver('deny');
+        this.pendingPermissions.delete(toolUseId);
+      }
+      this.pendingPermissionSessionIds.delete(toolUseId);
+      this.sendToRenderer({
+        type: 'permission.dismiss',
+        payload: { toolUseId, reason: 'cancelled' },
+      });
+    }
   }
 
   /**
@@ -3294,6 +3329,7 @@ export class SessionManager {
         const timeoutId = setTimeout(() => {
           this.pendingPermissions.delete(toolUseId);
           this.pendingPermissionTimers.delete(toolUseId);
+          this.pendingPermissionSessionIds.delete(toolUseId);
           if (denyOnTimeout) {
             log(`[SessionManager] Permission for '${toolName}' denied after no remote response`);
             resolve('deny');
@@ -3311,9 +3347,11 @@ export class SessionManager {
           });
         }, PERMISSION_AUTO_APPROVE_MS);
         this.pendingPermissionTimers.set(toolUseId, timeoutId);
+        this.pendingPermissionSessionIds.set(toolUseId, sessionId);
         this.pendingPermissions.set(toolUseId, (result, editedInput) => {
           clearTimeout(timeoutId);
           this.pendingPermissionTimers.delete(toolUseId);
+          this.pendingPermissionSessionIds.delete(toolUseId);
           if (result !== 'deny' && editedInput) {
             applyPermissionEdits(input, editedInput);
           }

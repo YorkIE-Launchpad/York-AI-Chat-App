@@ -43,6 +43,46 @@ import { execFileSync } from 'child_process';
 import { config } from 'dotenv';
 import { initDatabase, closeDatabase } from './db/database';
 import { SessionManager } from './session/session-manager';
+import { ChatWindowRegistry } from './windows/chat-window-registry';
+import { focusPopoutWindow } from './windows/chat-window-handover';
+import { createChatPopoutWindow, loadChatPopoutRenderer } from './windows/chat-popout-window';
+import {
+  attachPopoutInteractiveFocusClaim,
+  ensureMainWindowInteractiveFocusClaim,
+  setInteractiveSessionOwner,
+  deliverServerEventToChatRenderersWithRouting,
+  handleChatPopoutHandBack,
+  handleChatPopoutOpened,
+  promptResponseGuard,
+  sessionInteractiveOwner,
+  sessionUiMirror,
+  signalAttentionForInteractivePrompt,
+  syncPopoutWindowTitleAfterEvent,
+} from './windows/chat-window-orchestration';
+import { attachChatPopoutWindowLifecycle } from './windows/chat-popout-lifecycle';
+import {
+  clampBoundsToDisplays,
+  defaultChatPopoutBounds,
+  type SavedChatPopoutBounds,
+} from './windows/chat-window-bounds';
+import {
+  getChatPopoutBoundsFromConfig,
+  removeChatPopoutBoundsFromConfig,
+  upsertChatPopoutBoundsInConfig,
+} from './windows/chat-popout-bounds-store';
+import { postChatRendererLoadEvents } from './windows/chat-renderer-bootstrap';
+import {
+  getForegroundSessionIdForMainWindow,
+  registerChatRendererWebContents,
+  unregisterChatRendererWebContents,
+  validateAndSetForegroundSession,
+} from './windows/chat-window-foreground';
+import { applyPopoutWindowTitle, type SessionTitleLookup } from './windows/chat-window-title';
+import { validatePromptResponseSender } from './windows/prompt-response-sender';
+import {
+  attachRendererNavigationGuards,
+  buildRendererNavigationPolicy,
+} from './windows/renderer-navigation-guards';
 import {
   boundMessagesForRenderer,
   slimServerEventForRenderer,
@@ -135,11 +175,7 @@ import { searchWeb } from './tools/web-search';
 import { WebSearchExtension } from './tools/web-search-extension';
 import { AskUserQuestionExtension } from './tools/ask-user-question-extension';
 import { SleepToolExtension } from './tools/sleep-tool-extension';
-import {
-  NotifyUserExtension,
-  isUserWatchingSession,
-  setForegroundSessionId,
-} from './tools/notify-user-extension';
+import { NotifyUserExtension, isUserWatchingSession } from './tools/notify-user-extension';
 import { WikiService } from './wiki/wiki-service';
 import { WikiExtension } from './wiki/wiki-extension';
 import { KnowledgeBaseService } from './knowledge-base/knowledge-base-service';
@@ -331,7 +367,6 @@ import {
 import {
   isUncPath,
   isWindowsDrivePath,
-  localPathFromAppUrlPathname,
   localPathFromFileUrl,
   decodePathSafely,
 } from '../shared/local-file-path';
@@ -1204,13 +1239,16 @@ const screenSnap = new ScreenSnapController({
       throw new Error('No model is configured. Open GrowthOS and choose a model first.');
     }
     const prompt = text.trim() || 'What is in this screenshot?';
-    const session = (await handleClientEvent({
-      type: 'session.create',
-      payload: {
-        title: getInitialSessionTitle(prompt),
-        cwd: configStore.get('defaultWorkdir') || undefined,
+    const session = (await handleClientEvent(
+      {
+        type: 'session.create',
+        payload: {
+          title: getInitialSessionTitle(prompt),
+          cwd: configStore.get('defaultWorkdir') || undefined,
+        },
       },
-    })) as { id: string } | null;
+      { trustedHeadless: true }
+    )) as { id: string } | null;
     if (!session?.id || !sessionManager) {
       throw new Error('Could not start a GrowthOS chat');
     }
@@ -1442,6 +1480,11 @@ function buildMacMenu() {
         { role: 'zoomIn' },
         { role: 'zoomOut' },
         { role: 'resetZoom' },
+        { type: 'separator' },
+        {
+          role: 'toggleDevTools',
+          accelerator: 'Alt+Cmd+I',
+        },
       ],
     },
     {
@@ -1916,7 +1959,9 @@ function createWindow() {
   }
 
   mainWindow = new BrowserWindow(windowOptions);
+  const mainRendererWebContentsId = mainWindow.webContents.id;
   mainWindow.setTitle(PRODUCT_NAME);
+  registerChatRendererWebContents(mainRendererWebContentsId, { kind: 'main' });
   attachMacWindowChromeRecovery(mainWindow);
 
   mainWindow.webContents.on('context-menu', (_event, params) => {
@@ -1943,79 +1988,7 @@ function createWindow() {
     Menu.buildFromTemplate(template).popup({ window: mainWindow! });
   });
 
-  const allowedOrigins = new Set<string>();
-  if (process.env.VITE_DEV_SERVER_URL) {
-    try {
-      allowedOrigins.add(new URL(process.env.VITE_DEV_SERVER_URL).origin);
-    } catch {
-      // Ignore invalid dev server URLs
-    }
-  }
-  const allowedProtocols = new Set<string>(['file:', 'devtools:']);
-
-  const isExternalUrl = (url: string) => {
-    try {
-      const parsed = new URL(url);
-      if (allowedProtocols.has(parsed.protocol)) {
-        return false;
-      }
-      if (allowedOrigins.has(parsed.origin)) {
-        return false;
-      }
-      return true;
-    } catch {
-      return true;
-    }
-  };
-
-  const extractLocalPathFromNavigationUrl = (url: string): string | null => {
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol === 'file:') {
-        return localPathFromFileUrl(url);
-      }
-      if (!allowedOrigins.has(parsed.origin)) {
-        return null;
-      }
-      return localPathFromAppUrlPathname(parsed.pathname || '');
-    } catch {
-      return null;
-    }
-  };
-
-  async function revealNavigationTarget(url: string): Promise<boolean> {
-    const localPath = extractLocalPathFromNavigationUrl(url);
-    if (!localPath) {
-      return false;
-    }
-    return revealFileInFolder(localPath);
-  }
-
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    const localPath = extractLocalPathFromNavigationUrl(url);
-    if (localPath) {
-      void revealNavigationTarget(url);
-      return { action: 'deny' };
-    }
-    if (isExternalUrl(url)) {
-      void shell.openExternal(url);
-      return { action: 'deny' };
-    }
-    return { action: 'allow' };
-  });
-
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    const localPath = extractLocalPathFromNavigationUrl(url);
-    if (localPath) {
-      event.preventDefault();
-      void revealNavigationTarget(url);
-      return;
-    }
-    if (isExternalUrl(url)) {
-      event.preventDefault();
-      void shell.openExternal(url);
-    }
-  });
+  attachAppRendererNavigationGuards(mainWindow.webContents);
 
   // Load the app
   if (process.env.VITE_DEV_SERVER_URL) {
@@ -2036,6 +2009,8 @@ function createWindow() {
   }
 
   mainWindow.on('closed', () => {
+    unregisterChatRendererWebContents(mainRendererWebContentsId);
+    ensureChatWindowRegistry().closeAll();
     mainWindow = null;
   });
 
@@ -2248,6 +2223,198 @@ async function startSandboxBootstrap(): Promise<void> {
 // Pluggable event sender — defaults to mainWindow IPC, swapped for JSONL in headless mode
 let eventSender: ((event: ServerEvent) => void) | null = null;
 
+let chatWindowRegistry: ChatWindowRegistry | null = null;
+
+function shouldBroadcastUserMessageForPeerWindows(sessionId: string): boolean {
+  if (!configStore.getAll().multiWindowChat) return false;
+  const win = ensureChatWindowRegistry().getWindowForSession(sessionId);
+  return Boolean(win && !win.isDestroyed());
+}
+
+function peerWindowUserMirrorOptions(sessionId: string): { broadcastUserMessage?: boolean } {
+  return shouldBroadcastUserMessageForPeerWindows(sessionId) ? { broadcastUserMessage: true } : {};
+}
+
+function chatPopoutAccountKey(): string {
+  const email = getCurrentSession()?.user?.email?.trim();
+  return email ? email.toLowerCase() : 'local';
+}
+
+function readChatPopoutBounds(sessionId: string): SavedChatPopoutBounds {
+  const saved = getChatPopoutBoundsFromConfig(
+    configStore.getAll().chatPopoutBounds,
+    chatPopoutAccountKey(),
+    sessionId
+  );
+  return saved ? clampBoundsToDisplays(saved) : defaultChatPopoutBounds();
+}
+
+function persistChatPopoutBounds(sessionId: string, bounds: SavedChatPopoutBounds): void {
+  const next = upsertChatPopoutBoundsInConfig(
+    configStore.getAll().chatPopoutBounds,
+    chatPopoutAccountKey(),
+    sessionId,
+    bounds
+  );
+  configStore.update({ chatPopoutBounds: next });
+}
+
+function clearPersistedChatPopoutBounds(sessionId: string): void {
+  const next = removeChatPopoutBoundsFromConfig(
+    configStore.getAll().chatPopoutBounds,
+    chatPopoutAccountKey(),
+    sessionId
+  );
+  configStore.update({ chatPopoutBounds: next });
+}
+
+const sessionTitleLookup: SessionTitleLookup = (sessionId) => {
+  const session = sessionManager?.getSession(sessionId);
+  if (!session) return null;
+  return { title: session.title, status: session.status };
+};
+
+function bootstrapChatRendererWindow(win: BrowserWindow): void {
+  const savedTheme = getSavedThemePreference();
+  const effectiveTheme = resolveEffectiveTheme(savedTheme);
+  postChatRendererLoadEvents({
+    win,
+    isConfigured: configStore.isConfigured(),
+    config: configStore.getAll(),
+    theme: savedTheme,
+    effectiveTheme,
+    authChanged: (target) => {
+      target.webContents.send('auth:changed', getAuthStatus());
+    },
+  });
+}
+
+function ensureChatWindowRegistry(): ChatWindowRegistry {
+  if (!chatWindowRegistry) {
+    chatWindowRegistry = new ChatWindowRegistry(
+      (sessionId) => {
+        const savedTheme = getSavedThemePreference();
+        const effectiveTheme = resolveEffectiveTheme(savedTheme);
+        const backgroundColor = effectiveTheme === 'dark' ? DARK_BG : LIGHT_BG;
+        const isMac = process.platform === 'darwin';
+        const initialBounds = readChatPopoutBounds(sessionId);
+        const win = createChatPopoutWindow(sessionId, {
+          preloadPath: join(__dirname, '../preload/index.js'),
+          backgroundColor,
+          initialBounds,
+          macTitleBar: isMac
+            ? { titleBarStyle: 'hidden', trafficLightPosition: MAC_TRAFFIC_LIGHT_POSITION }
+            : undefined,
+          win32Frameless: !isMac,
+          load: loadChatPopoutRenderer,
+          attachNavigationGuards: attachAppRendererNavigationGuards,
+        });
+        applyPopoutWindowTitle({
+          win,
+          sessionId,
+          lookup: sessionTitleLookup,
+          loopActive: Boolean(chatLoopManager?.status(sessionId)),
+        });
+        attachChatPopoutWindowLifecycle({
+          win,
+          sessionId,
+          onSaveBounds: (bounds) => persistChatPopoutBounds(sessionId, bounds),
+          onBootstrapRenderer: () => bootstrapChatRendererWindow(win),
+          onReloadBudgetExhausted: () => {
+            logWarn('[ChatPopout] Renderer reload budget exhausted', sessionId);
+          },
+        });
+        return win;
+      },
+      {
+        onSessionClosed: (sessionId) => {
+          if (configStore.getAll().multiWindowChat && chatWindowRegistry) {
+            handleChatPopoutHandBack(sessionId, chatWindowRegistry, mainWindow);
+          }
+        },
+        onPopoutCreated: (sessionId, win) => {
+          if (!chatWindowRegistry) return;
+          attachPopoutInteractiveFocusClaim(
+            win,
+            sessionId,
+            chatWindowRegistry,
+            mainWindow,
+            () => configStore.getAll().multiWindowChat === true
+          );
+        },
+      }
+    );
+    ensureMainWindowInteractiveFocusClaim({
+      mainWindow,
+      registry: chatWindowRegistry,
+      multiWindowChatEnabled: () => configStore.getAll().multiWindowChat === true,
+      foregroundSessionId: () =>
+        mainWindow && !mainWindow.isDestroyed()
+          ? getForegroundSessionIdForMainWindow(mainWindow.webContents.id)
+          : undefined,
+    });
+  }
+  return chatWindowRegistry;
+}
+
+function deliverServerEventToChatRenderers(event: ServerEvent, uiEvent: ServerEvent): void {
+  if (eventSender) {
+    eventSender(event);
+    return;
+  }
+  const multiWindowChat = configStore.getAll().multiWindowChat === true;
+  const registry = ensureChatWindowRegistry();
+  deliverServerEventToChatRenderersWithRouting({
+    uiEvent,
+    multiWindowChat,
+    registry,
+    mainWindow,
+  });
+  if (multiWindowChat) {
+    syncPopoutWindowTitleAfterEvent({
+      uiEvent,
+      multiWindowChat: true,
+      registry,
+      lookup: sessionTitleLookup,
+      isLoopActive: (sessionId) => Boolean(chatLoopManager?.status(sessionId)),
+    });
+  }
+}
+
+function notifyAllRendererWindowsAuthChanged(): void {
+  const status = getAuthStatus();
+  const notify = (win: BrowserWindow | null | undefined) => {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('auth:changed', status);
+    }
+  };
+  notify(mainWindow);
+  for (const win of ensureChatWindowRegistry().allChatWindows()) {
+    notify(win);
+  }
+}
+
+function handleWindowOpenSession(sessionId: string): { success: boolean; error?: string } {
+  if (!configStore.getAll().multiWindowChat) {
+    return { success: false, error: 'MULTI_WINDOW_DISABLED' };
+  }
+  if (!sessionManager) {
+    return { success: false, error: 'SESSION_MANAGER_UNAVAILABLE' };
+  }
+  const session = sessionManager.getSession(sessionId);
+  if (!session) {
+    return { success: false, error: 'SESSION_NOT_FOUND' };
+  }
+  if (session.collabRoomId) {
+    return { success: false, error: 'COLLAB_NOT_SUPPORTED' };
+  }
+
+  const registry = ensureChatWindowRegistry();
+  registry.open(sessionId);
+  handleChatPopoutOpened(sessionId, registry, mainWindow);
+  return { success: true };
+}
+
 // Send events to the renderer (including remote session interception)
 function sendToRenderer(event: ServerEvent) {
   voiceAgentBridge.handleEvent(event);
@@ -2397,11 +2564,13 @@ function sendToRenderer(event: ServerEvent) {
   // Headless JSONL keeps the full payload. The GUI renderer (York GrowthOS Helper)
   // only receives a bounded copy so screenshots and tool dumps cannot accumulate there.
   const uiEvent = eventSender ? event : slimServerEventForRenderer(event);
-  if (eventSender) {
-    eventSender(event);
-  } else if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('server-event', uiEvent);
-  }
+  signalAttentionForInteractivePrompt({
+    uiEvent,
+    multiWindowChat: configStore.getAll().multiWindowChat === true,
+    registry: ensureChatWindowRegistry(),
+    mainWindow,
+  });
+  deliverServerEventToChatRenderers(event, uiEvent);
   screenSnap.forwardSessionEvent(uiEvent);
 }
 
@@ -2829,7 +2998,7 @@ app
           ) {
             throw new Error(`${event.type} is not supported in headless mode`);
           }
-          return handleClientEvent(event);
+          return handleClientEvent(event, { trustedHeadless: true });
         });
 
         // Process stays alive until stdin closes or signal received
@@ -3042,10 +3211,8 @@ app
     }
 
     void warmupJwksCache();
-    setAuthRendererNotifier((win) => {
-      if (win && !win.isDestroyed()) {
-        win.webContents.send('auth:changed', getAuthStatus());
-      }
+    setAuthRendererNotifier(() => {
+      notifyAllRendererWindowsAuthChanged();
     });
     await initAuth(() => mainWindow);
     if (isAuthenticated()) {
@@ -4105,6 +4272,8 @@ ipcMain.handle('auth.logout', async () => {
   clearHubAllocationsCache();
   clearHubGovernanceModelsCache();
   collabSyncService?.dispose();
+  sessionUiMirror.clearAll();
+  promptResponseGuard.reset();
   await authLogout(mainWindow);
   return { success: true };
 });
@@ -4319,9 +4488,9 @@ ipcMain.handle('folders.delete', async (_event, id: string) => {
   }
 });
 
-ipcMain.on('client-event', async (_event, data: ClientEvent) => {
+ipcMain.on('client-event', async (ipcEvent, data: ClientEvent) => {
   try {
-    await handleClientEvent(data);
+    await handleClientEvent(data, { sender: ipcEvent.sender });
   } catch (error) {
     logError('Error handling client event:', error);
     const payload: { message: string; code?: 'CONFIG_REQUIRED_ACTIVE_SET' | 'AUTH_REQUIRED' } = {
@@ -4337,8 +4506,8 @@ ipcMain.on('client-event', async (_event, data: ClientEvent) => {
   }
 });
 
-ipcMain.handle('client-invoke', async (_event, data: ClientEvent) => {
-  return handleClientEvent(data);
+ipcMain.handle('client-invoke', async (ipcEvent, data: ClientEvent) => {
+  return handleClientEvent(data, { sender: ipcEvent.sender });
 });
 
 ipcMain.handle('permissions.listSessionAlwaysAllow', (_event, sessionId: string) => {
@@ -4615,6 +4784,14 @@ async function revealFileInFolder(filePath: string, cwd?: string): Promise<boole
     logError('[shell.showItemInFolder] failed:', error);
     return false;
   }
+}
+
+function attachAppRendererNavigationGuards(webContents: Electron.WebContents): void {
+  const policy = buildRendererNavigationPolicy(process.env.VITE_DEV_SERVER_URL);
+  attachRendererNavigationGuards(webContents, {
+    policy,
+    revealFileInFolder: (localPath) => revealFileInFolder(localPath),
+  });
 }
 
 ipcMain.handle('shell.showItemInFolder', async (_event, filePath: string, cwd?: string) => {
@@ -6248,7 +6425,7 @@ ipcMain.handle('session.export', async (_event, sessionId: string) => {
       await import('./session/session-transfer');
     const defaultName = `${sanitizeChatExportFilename(session.title)}-chat.yorkchat`;
     const result = await dialog.showSaveDialog(mainWindow!, {
-      title: 'Export Chat',
+      title: 'Save .yorkchat',
       defaultPath: defaultName,
       filters: [
         { name: 'York Chat', extensions: ['yorkchat'] },
@@ -8242,7 +8419,51 @@ ipcMain.handle('sandbox.retrySetup', async () => {
   }
 });
 
-async function handleClientEvent(event: ClientEvent): Promise<unknown> {
+type HandleClientEventOptions = {
+  sender?: Electron.WebContents;
+  /** Main-process / headless RPC paths with no IPC WebContents sender. */
+  trustedHeadless?: boolean;
+};
+
+function rejectMultiWindowPromptIpc(
+  sessionId: string | undefined,
+  invokeOptions: HandleClientEventOptions | undefined
+): { success: false; error: string } | null {
+  if (!configStore.getAll().multiWindowChat) {
+    return null;
+  }
+  if (!sessionId?.trim()) {
+    return { success: false, error: 'MISSING_SESSION_ID' };
+  }
+  const sender = invokeOptions?.sender;
+  if (!sender) {
+    if (invokeOptions?.trustedHeadless) {
+      return null;
+    }
+    return { success: false, error: 'NO_SENDER' };
+  }
+  const registry = ensureChatWindowRegistry();
+  const sid = sessionId.trim();
+  const hasPopout = Boolean(registry.getWindowForSession(sid));
+  const owner = validatePromptResponseSender({
+    sessionId: sid,
+    sender,
+    mainWindow,
+    registry,
+    interactiveOwner: sessionInteractiveOwner.resolve(sid, hasPopout),
+    authorizeAlternateSender: (wc, boundSessionId) =>
+      screenSnap.isComposerWebContents(wc) && screenSnap.ownsChatSession(boundSessionId),
+  });
+  if (!owner.ok) {
+    return { success: false, error: owner.reason };
+  }
+  return null;
+}
+
+async function handleClientEvent(
+  event: ClientEvent,
+  invokeOptions?: HandleClientEventOptions
+): Promise<unknown> {
   await ensureAuthenticatedSession();
 
   // "York LLM" in the picker is a category. Persist the first real model
@@ -8264,6 +8485,47 @@ async function handleClientEvent(event: ClientEvent): Promise<unknown> {
       },
     });
     return null;
+  }
+
+  if (event.type === 'window.openSession') {
+    return handleWindowOpenSession(event.payload.sessionId);
+  }
+
+  if (event.type === 'window.focusSession') {
+    if (!configStore.getAll().multiWindowChat) {
+      return { success: false, error: 'MULTI_WINDOW_DISABLED' };
+    }
+    const win = ensureChatWindowRegistry().getWindowForSession(event.payload.sessionId);
+    return { success: focusPopoutWindow(win) };
+  }
+
+  if (event.type === 'window.claimSession') {
+    if (!configStore.getAll().multiWindowChat) {
+      return { success: false, error: 'MULTI_WINDOW_DISABLED' };
+    }
+    const owner = event.payload.owner === 'popout' ? 'popout' : 'main';
+    const claimed = setInteractiveSessionOwner(
+      event.payload.sessionId,
+      owner,
+      ensureChatWindowRegistry(),
+      mainWindow
+    );
+    return { success: claimed };
+  }
+
+  if (event.type === 'window.getChatReplayState') {
+    if (!configStore.getAll().multiWindowChat) {
+      return null;
+    }
+    const replaySessionId = event.payload.sessionId;
+    if (
+      !sessionManager?.getSession(replaySessionId) ||
+      sessionUiMirror.isTerminalSession(replaySessionId)
+    ) {
+      return null;
+    }
+    const snap = sessionUiMirror.getSnapshot(replaySessionId);
+    return { sessionId: replaySessionId, ...snap };
   }
 
   if (eventRequiresSessionManager(event) && !sessionManager) {
@@ -8357,14 +8619,16 @@ async function handleClientEvent(event: ClientEvent): Promise<unknown> {
       return sm.continueSession(
         event.payload.sessionId,
         event.payload.prompt,
-        event.payload.content
+        event.payload.content,
+        peerWindowUserMirrorOptions(event.payload.sessionId)
       );
 
     case 'session.editLast':
       return sm.editLastPrompt(
         event.payload.sessionId,
         event.payload.prompt,
-        event.payload.content
+        event.payload.content,
+        peerWindowUserMirrorOptions(event.payload.sessionId)
       );
 
     case 'session.imageTurn':
@@ -8425,18 +8689,33 @@ async function handleClientEvent(event: ClientEvent): Promise<unknown> {
     case 'session.steer-queued':
       return sm.steerQueuedPrompt(event.payload.sessionId, event.payload.queueIndex);
 
-    case 'session.delete':
-      chatLoopManager?.stop(event.payload.sessionId, 'session_deleted');
-      return sm.deleteSession(event.payload.sessionId);
+    case 'session.delete': {
+      const { sessionId } = event.payload;
+      chatLoopManager?.stop(sessionId, 'session_deleted');
+      if (configStore.getAll().multiWindowChat) {
+        sessionUiMirror.clearSession(sessionId);
+        clearPersistedChatPopoutBounds(sessionId);
+      }
+      ensureChatWindowRegistry().closeForSession(sessionId);
+      return sm.deleteSession(sessionId);
+    }
 
     case 'session.rename':
       return sm.renameSession(event.payload.sessionId, event.payload.title);
 
-    case 'session.batchDelete':
+    case 'session.batchDelete': {
+      const registry = ensureChatWindowRegistry();
+      const multiWindow = configStore.getAll().multiWindowChat;
       for (const sessionId of event.payload.sessionIds) {
         chatLoopManager?.stop(sessionId, 'session_deleted');
+        if (multiWindow) {
+          sessionUiMirror.clearSession(sessionId);
+          clearPersistedChatPopoutBounds(sessionId);
+        }
+        registry.closeForSession(sessionId);
       }
       return sm.batchDeleteSessions(event.payload.sessionIds);
+    }
 
     case 'session.setPinned':
       return sm.setSessionPinned(event.payload.sessionId, event.payload.pinned);
@@ -8479,27 +8758,85 @@ async function handleClientEvent(event: ClientEvent): Promise<unknown> {
         pending(decision);
         return { success: true };
       }
-      return sm.handlePermissionResponse(
+      if (configStore.getAll().multiWindowChat) {
+        const ipcReject = rejectMultiWindowPromptIpc(event.payload.sessionId, invokeOptions);
+        if (ipcReject) return ipcReject;
+        const validation = promptResponseGuard.validatePermissionResponse(
+          sessionUiMirror,
+          event.payload.sessionId,
+          event.payload.toolUseId
+        );
+        if (!validation.ok) {
+          return { success: false, error: validation.reason };
+        }
+      }
+      const accepted = sm.handlePermissionResponse(
         event.payload.toolUseId,
         event.payload.result,
         event.payload.editedInput
       );
+      if (configStore.getAll().multiWindowChat && accepted) {
+        promptResponseGuard.markPermissionConsumed(event.payload.toolUseId);
+      }
+      return accepted;
     }
 
     case 'permission.hold':
       return sm.holdPermission(event.payload.toolUseId);
 
-    case 'question.response':
-      return sm.handleQuestionResponse(event.payload.questionId, event.payload.answer);
+    case 'question.response': {
+      if (configStore.getAll().multiWindowChat) {
+        const ipcReject = rejectMultiWindowPromptIpc(event.payload.sessionId, invokeOptions);
+        if (ipcReject) return ipcReject;
+        const validation = promptResponseGuard.validateQuestionResponse(
+          sessionUiMirror,
+          event.payload.sessionId,
+          event.payload.questionId
+        );
+        if (!validation.ok) {
+          return { success: false, error: validation.reason };
+        }
+      }
+      const accepted = sm.handleQuestionResponse(event.payload.questionId, event.payload.answer);
+      if (configStore.getAll().multiWindowChat && accepted) {
+        promptResponseGuard.markQuestionConsumed(event.payload.questionId);
+      }
+      return accepted;
+    }
 
-    case 'sleep.skip':
-      return sm.handleSleepSkip(event.payload.sleepId);
+    case 'sleep.skip': {
+      if (configStore.getAll().multiWindowChat) {
+        const ipcReject = rejectMultiWindowPromptIpc(event.payload.sessionId, invokeOptions);
+        if (ipcReject) return ipcReject;
+        const validation = promptResponseGuard.validateSleepSkip(
+          sessionUiMirror,
+          event.payload.sessionId,
+          event.payload.sleepId
+        );
+        if (!validation.ok) {
+          return { success: false, error: validation.reason };
+        }
+      }
+      const accepted = sm.handleSleepSkip(event.payload.sleepId);
+      if (configStore.getAll().multiWindowChat && accepted) {
+        promptResponseGuard.markSleepConsumed(event.payload.sleepId);
+      }
+      return accepted;
+    }
 
-    case 'app.foregroundSession':
-      setForegroundSessionId(
-        typeof event.payload.sessionId === 'string' ? event.payload.sessionId : null
-      );
-      return null;
+    case 'app.foregroundSession': {
+      const sender = invokeOptions?.sender;
+      if (!sender) {
+        return { success: false, error: 'NO_SENDER' };
+      }
+      const sessionId =
+        typeof event.payload.sessionId === 'string' ? event.payload.sessionId : null;
+      const accepted = validateAndSetForegroundSession(sender, sessionId);
+      if (!accepted.ok) {
+        return { success: false, error: accepted.reason };
+      }
+      return { success: true };
+    }
 
     case 'sudo.password.response':
       return sm.handleSudoPasswordResponse(event.payload.toolUseId, event.payload.password);

@@ -58,6 +58,7 @@ import {
   normalizeVoiceButtonsConfig,
   type VoiceButtonsConfig,
 } from '../../shared/voice-buttons';
+import { normalizeChatPopoutBoundsConfig } from '../windows/chat-popout-bounds-store';
 import { normalizeMatterRuntimeConfig } from '../matter/matter-config';
 import {
   applyBackendManagedCredentials,
@@ -155,6 +156,12 @@ export interface AppConfig {
 
   // Developer logs
   enableDevLogs: boolean;
+
+  /** Pop-out chat windows. Default off. */
+  multiWindowChat: boolean;
+
+  /** Per-account saved pop-out bounds (session id → bounds). Not exported to public config. */
+  chatPopoutBounds?: import('../windows/chat-popout-bounds-store').ChatPopoutBoundsConfig;
 
   // UI theme preference
   theme: AppTheme;
@@ -300,6 +307,7 @@ const DIRECT_READ_KEYS = new Set<keyof AppConfig>([
   'defaultWorkdir',
   'globalSkillsPath',
   'enableDevLogs',
+  'multiWindowChat',
   'theme',
   'screenSnapShortcut',
   'screenSnapWiggle',
@@ -404,6 +412,7 @@ export const FIELD_VALIDATORS: Record<string, (v: unknown) => boolean> = {
   screenSnapWiggle: (v) => typeof v === 'boolean',
   screenSnapMode: (v) => v === 'chat' || v === 'write',
   enableDevLogs: (v) => typeof v === 'boolean',
+  multiWindowChat: (v) => typeof v === 'boolean',
   sandboxEnabled: (v) => typeof v === 'boolean',
   enableThinking: (v) => typeof v === 'boolean',
   desktopNotificationsEnabled: (v) => typeof v === 'boolean',
@@ -533,6 +542,7 @@ const defaultConfig: AppConfig = {
   defaultWorkdir: '',
   globalSkillsPath: '',
   enableDevLogs: false,
+  multiWindowChat: false,
   theme: 'light',
   screenSnapShortcut: DEFAULT_SCREEN_SNAP_SHORTCUT,
   screenSnapWiggle: DEFAULT_SCREEN_SNAP_WIGGLE,
@@ -1383,6 +1393,8 @@ export class ConfigStore {
           ? raw.globalSkillsPath
           : defaultConfig.globalSkillsPath,
       enableDevLogs: toBoolean(raw.enableDevLogs, defaultConfig.enableDevLogs),
+      multiWindowChat: toBoolean(raw.multiWindowChat, defaultConfig.multiWindowChat),
+      chatPopoutBounds: normalizeChatPopoutBoundsConfig(raw.chatPopoutBounds),
       theme: isAppTheme(raw.theme) ? raw.theme : defaultConfig.theme,
       screenSnapShortcut:
         raw.screenSnapShortcut === null || typeof raw.screenSnapShortcut === 'string'
@@ -1608,6 +1620,7 @@ export class ConfigStore {
         }
         if (
           (key === 'enableDevLogs' ||
+            key === 'multiWindowChat' ||
             key === 'sandboxEnabled' ||
             key === 'memoryEnabled' ||
             key === 'mcpWriteAccessEnabled' ||
@@ -1884,6 +1897,12 @@ export class ConfigStore {
           : current.globalSkillsPath,
       enableDevLogs:
         updates.enableDevLogs !== undefined ? updates.enableDevLogs : current.enableDevLogs,
+      multiWindowChat:
+        updates.multiWindowChat !== undefined ? updates.multiWindowChat : current.multiWindowChat,
+      chatPopoutBounds:
+        updates.chatPopoutBounds !== undefined
+          ? normalizeChatPopoutBoundsConfig(updates.chatPopoutBounds)
+          : current.chatPopoutBounds,
       theme: updates.theme !== undefined ? updates.theme : current.theme,
       sandboxEnabled:
         updates.sandboxEnabled !== undefined ? updates.sandboxEnabled : current.sandboxEnabled,

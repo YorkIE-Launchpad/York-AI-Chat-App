@@ -1,16 +1,38 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { WebContents } from 'electron';
 import type { Message, Session } from '../../renderer/types';
 import { withNotifyUserSkillNote } from '../../main/skills/notify-user-skill-note';
+import {
+  registerChatRendererWebContents,
+  resetChatWindowForegroundForTests,
+  validateAndSetForegroundSession,
+} from '../../main/windows/chat-window-foreground';
 import {
   NotifyUserExtension,
   buildCompletionNotice,
   isUserWatchingSession,
   parseNotifyUserParams,
   resetForegroundSessionForTests,
-  setForegroundSessionId,
   type NotifyUserHost,
   type NotifyUserNotice,
 } from '../../main/tools/notify-user-extension';
+
+const mockFocusedWebContentsId = vi.hoisted(() => ({
+  value: undefined as number | undefined,
+}));
+
+vi.mock('electron', () => ({
+  BrowserWindow: {
+    getFocusedWindow: () => {
+      const id = mockFocusedWebContentsId.value;
+      if (id === undefined) return null;
+      return {
+        isDestroyed: () => false,
+        webContents: { id },
+      };
+    },
+  },
+}));
 
 function session(partial: Partial<Session> = {}): Session {
   return {
@@ -284,16 +306,26 @@ describe('NotifyUserExtension', () => {
 describe('isUserWatchingSession', () => {
   it('treats a focused window as watching until the renderer reports, then only the open chat', () => {
     resetForegroundSessionForTests();
+    resetChatWindowForegroundForTests();
+    registerChatRendererWebContents(1, { kind: 'main' });
+    const sender = { id: 1 } as WebContents;
+
+    mockFocusedWebContentsId.value = undefined;
     expect(isUserWatchingSession('s1', false)).toBe(false);
+    expect(isUserWatchingSession('s1', true)).toBe(false);
+
+    mockFocusedWebContentsId.value = 1;
     expect(isUserWatchingSession('s1', true)).toBe(true);
 
-    setForegroundSessionId('s1');
+    expect(validateAndSetForegroundSession(sender, 's1')).toEqual({ ok: true });
     expect(isUserWatchingSession('s1', true)).toBe(true);
     expect(isUserWatchingSession('s2', true)).toBe(false);
 
-    setForegroundSessionId(null);
+    expect(validateAndSetForegroundSession(sender, null)).toEqual({ ok: true });
     expect(isUserWatchingSession('s1', true)).toBe(false);
     resetForegroundSessionForTests();
+    resetChatWindowForegroundForTests();
+    mockFocusedWebContentsId.value = undefined;
   });
 });
 

@@ -174,6 +174,10 @@ const ALLOWED_CLIENT_EVENTS: ReadonlySet<string> = new Set<ClientEvent['type']>(
   'brainstorm.addFiles',
   'brainstorm.share',
   'brainstorm.join',
+  'window.openSession',
+  'window.focusSession',
+  'window.claimSession',
+  'window.getChatReplayState',
 ]);
 
 // Invoke a whitelisted ClientEvent and wait for the response. Defined once at

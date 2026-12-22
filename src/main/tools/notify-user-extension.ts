@@ -17,6 +17,9 @@ import type {
 import type { Message } from '../../renderer/types';
 import { isGoalCompleteInText } from '../../shared/loop/types';
 import type { SlackUserNotifyResult } from '../notifications/slack-user-notify';
+import { isUserWatchingSessionFromFocusedWindow } from '../windows/chat-window-foreground';
+
+export { resetChatWindowForegroundForTests as resetForegroundSessionForTests } from '../windows/chat-window-foreground';
 
 export const NOTIFY_USER_TOOL_NAME = 'NotifyUser';
 
@@ -48,27 +51,11 @@ export interface ParsedNotifyUser {
 }
 
 /**
- * Session the renderer says is on screen.
- * `undefined` means the renderer has not reported yet.
+ * The user is watching this session when a registered chat window is focused
+ * and reports that session (see chat-window-foreground).
  */
-let foregroundSessionId: string | null | undefined;
-
-export function setForegroundSessionId(sessionId: string | null): void {
-  foregroundSessionId = sessionId;
-}
-
-export function resetForegroundSessionForTests(): void {
-  foregroundSessionId = undefined;
-}
-
-/**
- * The user is watching this session when the window is focused and this chat
- * is the one on screen. Until the renderer reports, a focused window counts.
- */
-export function isUserWatchingSession(sessionId: string, windowFocused: boolean): boolean {
-  if (!windowFocused) return false;
-  if (foregroundSessionId === undefined) return true;
-  return foregroundSessionId === sessionId;
+export function isUserWatchingSession(sessionId: string, _windowFocused: boolean): boolean {
+  return isUserWatchingSessionFromFocusedWindow(sessionId);
 }
 
 const TITLE_MAX = 80;

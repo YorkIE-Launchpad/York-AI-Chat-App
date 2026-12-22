@@ -412,6 +412,15 @@ export class ScreenSnapController {
     return pending;
   }
 
+  isComposerWebContents(sender: Electron.WebContents): boolean {
+    const win = this.composer;
+    return Boolean(win && !win.isDestroyed() && win.webContents.id === sender.id);
+  }
+
+  ownsChatSession(sessionId: string): boolean {
+    return this.chatSessionId === sessionId;
+  }
+
   /** Mirror events for the panel's chat session into the panel. */
   forwardSessionEvent(event: { type: string; payload?: unknown }): void {
     const sessionId = this.chatSessionId;
