@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { MenuList } from './MenuList';
 
 export interface MenuItem {
   id: string;
@@ -20,6 +21,7 @@ interface MenuProps {
   side?: 'bottom' | 'top';
   className?: string;
   menuClassName?: string;
+  onOpenChange?: (open: boolean) => void;
 }
 
 const VIEWPORT_MARGIN = 8;
@@ -71,8 +73,16 @@ export function Menu({
   side = 'bottom',
   className = '',
   menuClassName = '',
+  onOpenChange,
 }: MenuProps) {
   const [open, setOpen] = useState(false);
+  const setOpenWithNotify = (next: boolean | ((prev: boolean) => boolean)) => {
+    setOpen((prev) => {
+      const value = typeof next === 'function' ? next(prev) : next;
+      if (value !== prev) onOpenChange?.(value);
+      return value;
+    });
+  };
   const [coords, setCoords] = useState<MenuCoords | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -107,12 +117,12 @@ export function Menu({
     const onPointer = (e: MouseEvent) => {
       const target = e.target as Node;
       if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-      setOpen(false);
+      setOpenWithNotify(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        setOpen(false);
+        setOpenWithNotify(false);
       }
     };
     document.addEventListener('mousedown', onPointer);
@@ -136,36 +146,12 @@ export function Menu({
             }}
             className={`fixed z-[80] min-w-[13rem] rounded-xl border border-border-subtle bg-surface-raised p-1 shadow-elevated animate-fade-in ${menuClassName}`}
           >
-            {items.map((entry, index) =>
-              entry === 'separator' ? (
-                <div key={`sep-${index}`} className="my-1 h-px bg-border-subtle" />
-              ) : (
-                <button
-                  key={entry.id}
-                  type="button"
-                  role="menuitem"
-                  disabled={entry.disabled}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setOpen(false);
-                    entry.onSelect();
-                  }}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors disabled:opacity-40 ${
-                    entry.danger
-                      ? 'text-error hover:bg-error/10'
-                      : 'text-text-primary hover:bg-surface-hover'
-                  }`}
-                >
-                  {entry.icon ? (
-                    <span className="flex h-4 w-4 shrink-0 items-center justify-center text-text-muted">
-                      {entry.icon}
-                    </span>
-                  ) : null}
-                  <span className="min-w-0 flex-1 truncate">{entry.label}</span>
-                  {entry.hint ? <span className="kbd">{entry.hint}</span> : null}
-                </button>
-              )
-            )}
+            <MenuList
+              items={items}
+              onClose={() => {
+                setOpenWithNotify(false);
+              }}
+            />
           </div>,
           document.body
         )
@@ -173,7 +159,10 @@ export function Menu({
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
-      {trigger({ open, toggle: () => setOpen((v) => !v) })}
+      {trigger({
+        open,
+        toggle: () => setOpenWithNotify((v) => !v),
+      })}
       {menu}
     </div>
   );
