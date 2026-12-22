@@ -117,3 +117,6 @@ website/.vitepress/cache/
 
 # Local backend env
 backend/.env
+
+# graphify
+graphify-out/

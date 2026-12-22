@@ -71,11 +71,21 @@ module.exports = {
         'slide-up': 'slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
         'spin-slow': 'spin 2s linear infinite',
         'expand': 'expand 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+        'tooltip-in': 'tooltipIn 0.15s cubic-bezier(0.16, 1, 0.3, 1)',
+        'tooltip-out': 'tooltipOut 0.1s ease-in forwards',
       },
       keyframes: {
         fadeIn: {
           '0%': { opacity: '0' },
           '100%': { opacity: '1' },
+        },
+        tooltipIn: {
+          '0%': { opacity: '0', transform: 'scale(0.95)' },
+          '100%': { opacity: '1', transform: 'scale(1)' },
+        },
+        tooltipOut: {
+          '0%': { opacity: '1', transform: 'scale(1)' },
+          '100%': { opacity: '0', transform: 'scale(0.95)' },
         },
         slideUp: {
           '0%': { opacity: '0', transform: 'translateY(8px)' },
