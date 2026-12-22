@@ -240,6 +240,16 @@ export function useIPC() {
                 ? event.payload.message.content.map((block) => block.type).join(',')
                 : ''
             );
+            if (event.payload.message.role === 'user') {
+              if (event.payload.remote) {
+                store.addMessage(event.payload.sessionId, event.payload.message, {
+                  remote: true,
+                });
+              } else {
+                store.ingestCommittedUserMessage(event.payload.sessionId, event.payload.message);
+              }
+              break;
+            }
             // Clear pending partial buffer to prevent RAF from appending stale chunks
             delete pendingPartials[event.payload.sessionId];
             // Clear thinking buffer too — final thinking is in the message content blocks
@@ -347,14 +357,25 @@ export function useIPC() {
 
           case 'permission.dismiss': {
             store.dequeuePermission(event.payload.toolUseId);
-            if (event.payload.reason === 'timeout') {
+            if (event.payload.reason === 'transferred') {
+              break;
+            }
+            if (
+              typeof document !== 'undefined' &&
+              document.hasFocus() &&
+              event.payload.reason === 'timeout'
+            ) {
               store.setGlobalNotice({
                 id: `permission-timeout-${event.payload.toolUseId}`,
                 type: 'warning',
                 message: '',
                 messageKey: 'permission.timedOut',
               });
-            } else if (event.payload.reason === 'auto_approved') {
+            } else if (
+              typeof document !== 'undefined' &&
+              document.hasFocus() &&
+              event.payload.reason === 'auto_approved'
+            ) {
               store.setGlobalNotice({
                 id: `permission-auto-approved-${event.payload.toolUseId}`,
                 type: 'info',
@@ -385,6 +406,10 @@ export function useIPC() {
             break;
           case 'sleep.dismiss':
             store.clearPendingSleep(event.payload.sessionId, event.payload.sleepId);
+            break;
+
+          case 'chat.window.popoutChanged':
+            store.setPopoutSessionOpen(event.payload.sessionId, event.payload.open);
             break;
 
           case 'chat.notification':
@@ -475,9 +500,13 @@ export function useIPC() {
             });
             break;
 
-          case 'error':
+          case 'error': {
             console.error('[useIPC] Server error:', event.payload.message);
             clearTurnStateOnServerError(store);
+            const errorSessionId =
+              typeof event.payload.sessionId === 'string' ? event.payload.sessionId : undefined;
+            const showErrorToast = !errorSessionId || store.activeSessionId === errorSessionId;
+            if (!showErrorToast) break;
             if (event.payload.code === 'CONFIG_REQUIRED_ACTIVE_SET') {
               store.setGlobalNotice({
                 id: `notice-config-required-${Date.now()}`,
@@ -499,6 +528,7 @@ export function useIPC() {
               });
             }
             break;
+          }
 
           case 'chat-loop.update':
             store.setChatLoopStatus(event.payload.sessionId, event.payload.status);
@@ -1798,15 +1828,21 @@ export function useIPC() {
   );
 
   const respondToPermission = useCallback(
-    (toolUseId: string, result: PermissionResult, editedInput?: Record<string, unknown>) => {
+    (
+      sessionId: string,
+      toolUseId: string,
+      result: PermissionResult,
+      editedInput?: Record<string, unknown>
+    ) => {
       const state = useAppStore.getState();
       const stillPending =
         state.pendingPermission?.toolUseId === toolUseId ||
         state.permissionQueue.some((p) => p.toolUseId === toolUseId);
 
+      const base = { toolUseId, sessionId, result };
       send({
         type: 'permission.response',
-        payload: editedInput ? { toolUseId, result, editedInput } : { toolUseId, result },
+        payload: editedInput ? { ...base, editedInput } : base,
       });
 
       if (stillPending) {
@@ -1827,7 +1863,7 @@ export function useIPC() {
     (sessionId: string, questionId: string, answer: string) => {
       send({
         type: 'question.response',
-        payload: { questionId, answer },
+        payload: { questionId, sessionId, answer },
       });
       clearPendingQuestion(sessionId, questionId);
       // User answer is a client event — refresh quiet clock so a long pre-submit
@@ -1841,7 +1877,7 @@ export function useIPC() {
     (sessionId: string, sleepId: string) => {
       send({
         type: 'sleep.skip',
-        payload: { sleepId },
+        payload: { sleepId, sessionId },
       });
       clearPendingSleep(sessionId, sleepId);
       lastServerEventAt[sessionId] = Date.now();
@@ -1852,10 +1888,10 @@ export function useIPC() {
   const setPendingSudoPassword = useAppStore((s) => s.setPendingSudoPassword);
 
   const respondToSudoPassword = useCallback(
-    (toolUseId: string, password: string | null) => {
+    (sessionId: string, toolUseId: string, password: string | null) => {
       send({
         type: 'sudo.password.response',
-        payload: { toolUseId, password },
+        payload: { toolUseId, sessionId, password },
       });
       setPendingSudoPassword(null);
     },

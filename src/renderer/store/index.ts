@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type {
   Session,
   Message,
+  ContentBlock,
   TraceStep,
   PermissionRequest,
   SudoPasswordRequest,
@@ -36,6 +37,16 @@ import {
   slimTraceStep,
   slimTraceSteps,
 } from '../../shared/renderer-payload-budget';
+import {
+  mergeSnapshotById,
+  pickNewerMessage,
+  pickNewerTraceStep,
+} from '../utils/merge-hydrated-snapshot';
+
+function userPromptText(content: ContentBlock[]): string {
+  const block = content.find((item) => item.type === 'text');
+  return block && 'text' in block ? block.text.trim() : '';
+}
 
 export type GlobalNoticeType = 'info' | 'warning' | 'error' | 'success';
 
@@ -251,6 +262,9 @@ export interface AppState {
   /** Active /loop|/goal status keyed by sessionId (null/missing = no loop). */
   chatLoopBySessionId: Record<string, ChatLoopStatus>;
 
+  /** Session ids with an open chat pop-out (main shows read-only banner). */
+  poppedOutSessionIds: Record<string, true>;
+
   /** York LLM queue status keyed by sessionId. */
   yorkLlmQueueBySessionId: Record<
     string,
@@ -305,12 +319,22 @@ export interface AppState {
   setSessionInputDraft: (sessionId: string, draft: string) => void;
 
   addMessage: (sessionId: string, message: Message, options?: { remote?: boolean }) => void;
+  /** Server-persisted user bubble: reconcile local optimistic send or mirror to peer window. */
+  ingestCommittedUserMessage: (sessionId: string, message: Message) => void;
   updateMessage: (sessionId: string, messageId: string, updates: Partial<Message>) => void;
   startExecutionClock: (sessionId: string, startAt: number) => void;
   finishExecutionClock: (sessionId: string, endAt?: number) => void;
   clearExecutionClock: (sessionId: string) => void;
   setMessages: (sessionId: string, messages: Message[]) => void;
+  /** Hydrate history without dropping messages that arrived over IPC before fetch completed. */
+  mergeHydratedMessages: (sessionId: string, messages: Message[]) => void;
+  mergeHydratedTraceSteps: (sessionId: string, steps: TraceStep[]) => void;
   setPartialMessage: (sessionId: string, partial: string) => void;
+  replaceStreamingPartials: (
+    sessionId: string,
+    partialMessage: string,
+    partialThinking: string
+  ) => void;
   clearPartialMessage: (sessionId: string) => void;
   setPartialThinking: (sessionId: string, delta: string) => void;
   clearPartialThinking: (sessionId: string) => void;
@@ -407,6 +431,9 @@ export interface AppState {
   // Workspace division
   setActiveDivision: (division: ActiveDivision | null) => void;
   openSessionWithDivision: (sessionId: string) => boolean;
+  /** Chat pop-out: bind this renderer to one session for its lifetime. */
+  initializeChatPopoutSession: (sessionId: string) => void;
+  setPopoutSessionOpen: (sessionId: string, open: boolean) => void;
 
   // Sandbox setup actions
   setSandboxSetupProgress: (progress: SandboxSetupProgress | null) => void;
@@ -530,6 +557,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   sandboxSyncStatus: null,
   skillsStorageChangedAt: 0,
   skillsStorageChangeEvent: null,
+  poppedOutSessionIds: {},
   chatLoopBySessionId: {},
   yorkLlmQueueBySessionId: {},
   matterChatDraftBySessionId: {},
@@ -817,6 +845,52 @@ export const useAppStore = create<AppState>((set, get) => ({
       };
     }),
 
+  ingestCommittedUserMessage: (sessionId, committed) =>
+    set((state) => {
+      const ss = getSession(state.sessionStates, sessionId);
+      if (ss.messages.some((existing) => existing.id === committed.id)) {
+        return {};
+      }
+
+      const text = userPromptText(committed.content);
+      const optimisticIndex = ss.messages.findIndex(
+        (message) =>
+          message.role === 'user' &&
+          message.id.startsWith('msg-user-') &&
+          userPromptText(message.content) === text
+      );
+
+      if (optimisticIndex >= 0) {
+        const optimisticId = ss.messages[optimisticIndex].id;
+        const messages = [...ss.messages];
+        messages[optimisticIndex] = {
+          ...messages[optimisticIndex],
+          id: committed.id,
+          timestamp: committed.timestamp,
+          content: committed.content,
+          localStatus: undefined,
+        };
+        const pendingTurns = ss.pendingTurns.map((id) => (id === optimisticId ? committed.id : id));
+        const activeTurn =
+          ss.activeTurn?.userMessageId === optimisticId
+            ? { ...ss.activeTurn, userMessageId: committed.id }
+            : ss.activeTurn;
+        return {
+          sessionStates: patchSession(state.sessionStates, sessionId, {
+            messages: boundMessagesForRenderer(messages),
+            pendingTurns,
+            activeTurn,
+          }),
+        };
+      }
+
+      return {
+        sessionStates: patchSession(state.sessionStates, sessionId, {
+          messages: boundMessagesForRenderer([...ss.messages, committed]),
+        }),
+      };
+    }),
+
   updateMessage: (sessionId, messageId, updates) =>
     set((state) => {
       const ss = getSession(state.sessionStates, sessionId);
@@ -876,6 +950,30 @@ export const useAppStore = create<AppState>((set, get) => ({
       }),
     })),
 
+  mergeHydratedMessages: (sessionId, messages) =>
+    set((state) => {
+      const ss = getSession(state.sessionStates, sessionId);
+      const hydrated = boundMessagesForRenderer(messages);
+      const merged = mergeSnapshotById(hydrated, ss.messages, pickNewerMessage);
+      return {
+        sessionStates: patchSession(state.sessionStates, sessionId, {
+          messages: merged,
+        }),
+      };
+    }),
+
+  mergeHydratedTraceSteps: (sessionId, steps) =>
+    set((state) => {
+      const ss = getSession(state.sessionStates, sessionId);
+      const hydrated = slimTraceSteps(steps);
+      const merged = mergeSnapshotById(hydrated, ss.traceSteps, pickNewerTraceStep);
+      return {
+        sessionStates: patchSession(state.sessionStates, sessionId, {
+          traceSteps: merged,
+        }),
+      };
+    }),
+
   setPartialMessage: (sessionId, partial) =>
     set((state) => {
       const ss = getSession(state.sessionStates, sessionId);
@@ -885,6 +983,14 @@ export const useAppStore = create<AppState>((set, get) => ({
         sessionStates: patchSession(state.sessionStates, sessionId, { partialMessage }),
       };
     }),
+
+  replaceStreamingPartials: (sessionId, partialMessage, partialThinking) =>
+    set((state) => ({
+      sessionStates: patchSession(state.sessionStates, sessionId, {
+        partialMessage,
+        partialThinking,
+      }),
+    })),
 
   clearPartialMessage: (sessionId) =>
     set((state) => ({
@@ -1474,6 +1580,21 @@ export const useAppStore = create<AppState>((set, get) => ({
     useAppStore.getState().setActiveSession(sessionId);
     return true;
   },
+
+  initializeChatPopoutSession: (sessionId) => {
+    set({ activeSessionId: sessionId });
+  },
+
+  setPopoutSessionOpen: (sessionId, open) =>
+    set((state) => {
+      const next = { ...state.poppedOutSessionIds };
+      if (open) {
+        next[sessionId] = true;
+      } else {
+        delete next[sessionId];
+      }
+      return { poppedOutSessionIds: next };
+    }),
 
   // Sandbox setup actions
   setSandboxSetupProgress: (progress) => set({ sandboxSetupProgress: progress }),

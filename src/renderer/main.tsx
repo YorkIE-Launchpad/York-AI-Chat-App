@@ -6,6 +6,9 @@ import { AuthCallbackPage } from './components/AuthCallbackPage';
 import { SnapComposer } from './components/SnapComposer';
 import { VoiceOverlay } from './voice/VoiceOverlay';
 import { VoiceButtonsOverlay } from './voice-buttons/VoiceButtonsOverlay';
+import { ChatWindowApp } from './ChatWindowApp';
+import { TooltipProvider } from './components/ui/Tooltip';
+import { parseChatPopoutSessionIdFromHash } from '../shared/chat-popout';
 import './styles/globals.css';
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github-dark-dimmed.min.css';
@@ -100,6 +103,16 @@ function Root() {
     return <VoiceButtonsOverlay />;
   }
 
+  const chatPopoutSessionId =
+    typeof window !== 'undefined' ? parseChatPopoutSessionIdFromHash(window.location.hash) : null;
+  if (chatPopoutSessionId) {
+    return (
+      <AuthProvider>
+        <ChatWindowApp sessionId={chatPopoutSessionId} />
+      </AuthProvider>
+    );
+  }
+
   return (
     <AuthProvider>
       <App />
@@ -110,6 +123,8 @@ function Root() {
 // Note: StrictMode removed to prevent double-rendering issues with IPC
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
-    <Root />
+    <TooltipProvider delayDuration={350} skipDelayDuration={0}>
+      <Root />
+    </TooltipProvider>
   </ErrorBoundary>
 );

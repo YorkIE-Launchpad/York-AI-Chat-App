@@ -671,6 +671,7 @@ export interface UserQuestionRequest {
 
 export interface UserQuestionResponse {
   questionId: string;
+  sessionId: string;
   answer: string; // JSON string of Record<number, string[]> (questionIndex -> selected labels / free text)
 }
 
@@ -686,6 +687,7 @@ export interface SleepRequest {
 
 export interface SleepSkipResponse {
   sleepId: string;
+  sessionId: string;
 }
 
 export interface PermissionRule {
@@ -811,6 +813,7 @@ export type ClientEvent =
       type: 'permission.response';
       payload: {
         toolUseId: string;
+        sessionId: string;
         result: PermissionResult;
         /** User-edited string fields (e.g. a draft message) to apply before the tool runs. */
         editedInput?: Record<string, unknown>;
@@ -819,7 +822,10 @@ export type ClientEvent =
   | { type: 'permission.hold'; payload: { toolUseId: string } }
   | { type: 'question.response'; payload: UserQuestionResponse }
   | { type: 'sleep.skip'; payload: SleepSkipResponse }
-  | { type: 'sudo.password.response'; payload: { toolUseId: string; password: string | null } }
+  | {
+      type: 'sudo.password.response';
+      payload: { toolUseId: string; sessionId: string; password: string | null };
+    }
   | { type: 'settings.update'; payload: Record<string, unknown> }
   | { type: 'folder.select'; payload: Record<string, never> }
   | { type: 'skill.selectFile'; payload: Record<string, never> }
@@ -839,7 +845,14 @@ export type ClientEvent =
   | { type: 'brainstorm.addThought'; payload: { id: string; ideaId?: string | null; text: string } }
   | { type: 'brainstorm.addFiles'; payload: { id: string; paths: string[] } }
   | { type: 'brainstorm.share'; payload: { id: string } }
-  | { type: 'brainstorm.join'; payload: { roomId: string } };
+  | { type: 'brainstorm.join'; payload: { roomId: string } }
+  | { type: 'window.openSession'; payload: { sessionId: string } }
+  | { type: 'window.focusSession'; payload: { sessionId: string } }
+  | {
+      type: 'window.claimSession';
+      payload: { sessionId: string; owner?: 'main' | 'popout' };
+    }
+  | { type: 'window.getChatReplayState'; payload: { sessionId: string } };
 
 // Sandbox setup types (app startup)
 export type SandboxSetupPhase =
@@ -898,7 +911,14 @@ export type ServerEvent =
   | { type: 'permission.request'; payload: PermissionRequest }
   | {
       type: 'permission.dismiss';
-      payload: { toolUseId: string; reason?: 'timeout' | 'cancelled' | 'auto_approved' };
+      payload: {
+        toolUseId: string;
+        reason?: 'timeout' | 'cancelled' | 'auto_approved' | 'transferred';
+      };
+    }
+  | {
+      type: 'chat.window.popoutChanged';
+      payload: { sessionId: string; open: boolean };
     }
   | {
       type: 'permission.sessionAlwaysAllow';
@@ -1023,6 +1043,8 @@ export type ServerEvent =
       payload: {
         message: string;
         code?: 'CONFIG_REQUIRED_ACTIVE_SET' | 'AUTH_REQUIRED';
+        /** When set, route to the session pop-out; toast only in the matching window. */
+        sessionId?: string;
       };
     }
   | { type: 'brainstorm.updated'; payload: { brainstorm: BrainstormDetail } }
@@ -1321,6 +1343,8 @@ export interface AppConfig {
   voiceControl?: import('../../shared/voice-control').VoiceControlConfig;
   voiceButtons?: import('../../shared/voice-buttons').VoiceButtonsConfig;
   enableThinking?: boolean;
+  /** Pop-out chat windows (read-only live view in Phase 1). Default off. */
+  multiWindowChat?: boolean;
   /** Desktop notifications when a chat finishes or needs attention. Default true. */
   desktopNotificationsEnabled?: boolean;
   /** Slack DM copy of those chat notifications. Default true. */
