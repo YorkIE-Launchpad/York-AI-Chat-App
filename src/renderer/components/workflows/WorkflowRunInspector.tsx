@@ -23,6 +23,7 @@ import {
   runStatusPillClass,
   stepStatusDotClass,
 } from './WorkflowRunStatus';
+import { TooltipButton } from '../ui/Tooltip';
 
 export interface WorkflowRunInspectorProps {
   runId: string | null;
@@ -341,15 +342,15 @@ export function WorkflowRunInspector({ runId, onClose, onMutated }: WorkflowRunI
             ) : null}
             {chatHint ? <p className="text-[11px] text-text-muted">{chatHint}</p> : null}
           </div>
-          <button
+          <TooltipButton
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-text-muted hover:bg-surface-hover hover:text-text-primary"
-            title={t('common.close')}
+            tooltip={t('common.close')}
             aria-label={t('common.close')}
           >
             <X className="h-4 w-4" />
-          </button>
+          </TooltipButton>
         </header>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">

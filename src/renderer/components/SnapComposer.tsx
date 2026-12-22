@@ -29,6 +29,7 @@ import type {
   ScreenSnapInsertResult,
   ScreenSnapMode,
 } from '../../shared/screen-snap';
+import { TooltipButton } from './ui/Tooltip';
 
 type GenerateStatus = 'idle' | 'generating' | 'done' | 'error';
 type InsertFailure = Extract<ScreenSnapInsertResult, { success: false }>['reason'];
@@ -353,15 +354,15 @@ export function SnapComposer() {
               {t('snap.openInGrowthOS')}
             </button>
           ) : null}
-          <button
+          <TooltipButton
             type="button"
             className="snap-no-drag flex h-8 w-8 items-center justify-center rounded-xl text-text-muted hover:bg-surface-hover hover:text-text-primary"
             onClick={cancel}
-            title={t('snap.close')}
+            tooltip={t('snap.close')}
             aria-label={t('snap.close')}
           >
             <X className="h-4 w-4" />
-          </button>
+          </TooltipButton>
         </div>
 
         {chatActive ? (
@@ -395,12 +396,16 @@ export function SnapComposer() {
                   <MessageSquarePlus className="h-3.5 w-3.5" />
                   {t('snap.modeChat')}
                 </button>
-                <button
+                <TooltipButton
                   type="button"
                   role="tab"
                   aria-selected={isWrite}
                   disabled={!targetAppName}
-                  title={targetAppName ? undefined : t('snap.modeWriteUnavailable')}
+                  tooltip={
+                    targetAppName
+                      ? t('snap.modeWrite', { app: targetAppName })
+                      : t('snap.modeWriteUnavailable')
+                  }
                   onClick={() => switchMode('write')}
                   className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                     isWrite
@@ -414,7 +419,7 @@ export function SnapComposer() {
                       ? t('snap.modeWrite', { app: targetAppName })
                       : t('snap.modeWriteGeneric')}
                   </span>
-                </button>
+                </TooltipButton>
               </div>
             </div>
 
@@ -478,12 +483,12 @@ export function SnapComposer() {
                         {t('snap.stop')}
                       </button>
                     ) : (
-                      <button
+                      <TooltipButton
                         type="button"
                         onClick={() => void insert()}
                         disabled={!draft.trim() || isInserting}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
-                        title="⌘↩"
+                        tooltip="⌘↩"
                       >
                         {isInserting ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -493,7 +498,7 @@ export function SnapComposer() {
                         {targetAppName
                           ? t('snap.insertInto', { app: targetAppName })
                           : t('snap.insert')}
-                      </button>
+                      </TooltipButton>
                     )}
                     <button
                       type="button"
@@ -558,12 +563,12 @@ export function SnapComposer() {
                     disabled={!dictation.isAvailable || isSubmitting || isGenerating}
                     onToggle={dictation.toggle}
                   />
-                  <button
+                  <TooltipButton
                     type="button"
                     onClick={() => void (isWrite ? generate() : submitChat())}
                     disabled={!image || isSubmitting || isGenerating}
                     className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-                    title={isWrite ? t('snap.writeGenerate') : t('chat.sendMessage')}
+                    tooltip={isWrite ? t('snap.writeGenerate') : t('chat.sendMessage')}
                     aria-label={isWrite ? t('snap.writeGenerate') : t('chat.sendMessage')}
                   >
                     {isSubmitting || isGenerating ? (
@@ -571,7 +576,7 @@ export function SnapComposer() {
                     ) : (
                       <ArrowUp className="h-3.5 w-3.5" />
                     )}
-                  </button>
+                  </TooltipButton>
                 </div>
               </div>
               {isListening ? (

@@ -31,7 +31,7 @@ export function SudoPasswordDialog({ request }: SudoPasswordDialogProps) {
   const handleSubmit = () => {
     const pwd = passwordRef.current;
     if (!pwd) return;
-    respondToSudoPassword(request.toolUseId, pwd);
+    respondToSudoPassword(request.sessionId, request.toolUseId, pwd);
     // Wipe immediately after sending
     passwordRef.current = '';
     if (inputRef.current) {
@@ -40,7 +40,7 @@ export function SudoPasswordDialog({ request }: SudoPasswordDialogProps) {
   };
 
   const handleCancel = () => {
-    respondToSudoPassword(request.toolUseId, null);
+    respondToSudoPassword(request.sessionId, request.toolUseId, null);
     passwordRef.current = '';
     if (inputRef.current) {
       inputRef.current.value = '';

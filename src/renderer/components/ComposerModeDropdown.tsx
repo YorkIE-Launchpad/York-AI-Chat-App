@@ -8,6 +8,7 @@ import {
   BACKEND_MODELS_CATALOG_REFRESH_EVENT,
   refreshBackendModelsCatalog,
 } from '../utils/backend-models-catalog';
+import { Tooltip } from './ui/Tooltip';
 
 export function ComposerModeDropdown({ disabled }: { disabled?: boolean }) {
   const { t } = useTranslation();
@@ -61,29 +62,29 @@ export function ComposerModeDropdown({ disabled }: { disabled?: boolean }) {
     return null;
   }
 
-  const label =
-    composerMode === 'image' ? t('composer.modeImage') : t('composer.modeChat');
+  const label = composerMode === 'image' ? t('composer.modeImage') : t('composer.modeChat');
 
   return (
     <div ref={rootRef} className="composer-mode-dropdown relative">
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => setOpen((value) => !value)}
-        className="flex h-8 max-w-[7.5rem] shrink-0 items-center gap-1 rounded-xl px-2 text-[12px] font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-label={label}
-        title={t('composer.modeMenu')}
-      >
-        {composerMode === 'image' ? (
-          <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-        ) : (
-          <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-        )}
-        <span className="composer-mode-label truncate">{label}</span>
-        <ChevronDown className="composer-compact-chevron h-3.5 w-3.5 shrink-0 opacity-70" />
-      </button>
+      <Tooltip label={t('composer.modeMenu')} side="top">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setOpen((value) => !value)}
+          className="flex h-8 max-w-[7.5rem] shrink-0 items-center gap-1 rounded-xl px-2 text-[12px] font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-label={label}
+        >
+          {composerMode === 'image' ? (
+            <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+          )}
+          <span className="composer-mode-label truncate">{label}</span>
+          <ChevronDown className="composer-compact-chevron h-3.5 w-3.5 shrink-0 opacity-70" />
+        </button>
+      </Tooltip>
       {open && (
         <div
           role="listbox"

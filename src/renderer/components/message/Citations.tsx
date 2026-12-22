@@ -1,6 +1,7 @@
 import { ArrowUpRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { citationHost, type Citation } from '../../utils/citations';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface CitationChipProps {
   source: Citation;
@@ -10,16 +11,16 @@ interface CitationChipProps {
 export function CitationChip({ source, onOpen }: CitationChipProps) {
   const host = citationHost(source.url);
   return (
-    <button
+    <TooltipButton
       type="button"
       className="cite-chip"
       onClick={() => onOpen(source.url)}
-      title={host ? `${source.title} · ${host}` : source.title}
+      tooltip={host ? `${source.title} · ${host}` : source.title}
       aria-label={`Source ${source.n}: ${source.title}`}
       disabled={!source.url}
     >
       {source.n}
-    </button>
+    </TooltipButton>
   );
 }
 
@@ -86,13 +87,13 @@ export function CitationRow({ source, onOpen, stacked = false }: CitationRowProp
     );
   }
   return (
-    <button
+    <TooltipButton
       type="button"
       onClick={() => onOpen(source.url)}
-      title={source.url}
+      tooltip={source.url}
       className={`group flex w-full ${align} gap-2 rounded-md px-1.5 py-1 text-left text-[13px] text-text-primary transition-colors hover:bg-surface-hover`}
     >
       {body}
-    </button>
+    </TooltipButton>
   );
 }

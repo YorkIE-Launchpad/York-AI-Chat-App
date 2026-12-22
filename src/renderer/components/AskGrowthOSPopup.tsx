@@ -12,6 +12,7 @@ import { MessageMarkdown } from './MessageMarkdown';
 import { isClientOutdatedError } from '../../shared/client-version';
 import { getInitialSessionTitle } from '../../shared/session-title';
 import type { ContentBlock, Message } from '../types';
+import { TooltipButton } from './ui/Tooltip';
 
 const HINT_KEYS = [
   'askGrowthOS.hintTimesheet',
@@ -218,25 +219,25 @@ export function AskGrowthOSPopup() {
           </div>
           <div className="flex items-center gap-1">
             {sessionId ? (
-              <button
+              <TooltipButton
                 type="button"
                 className="btn btn-ghost h-8 px-2 text-xs"
                 onClick={openInChat}
-                title={t('askGrowthOS.openInChat')}
+                tooltip={t('askGrowthOS.openInChat')}
               >
                 <Maximize2 className="mr-1 h-3.5 w-3.5" />
                 {t('askGrowthOS.openInChat')}
-              </button>
+              </TooltipButton>
             ) : null}
-            <button
+            <TooltipButton
               type="button"
               className="flex h-8 w-8 items-center justify-center rounded-xl text-text-muted hover:bg-surface-hover hover:text-text-primary"
               onClick={close}
-              title={t('askGrowthOS.close')}
+              tooltip={t('askGrowthOS.close')}
               aria-label={t('askGrowthOS.close')}
             >
               <X className="h-4 w-4" />
-            </button>
+            </TooltipButton>
           </div>
         </div>
 
@@ -335,12 +336,12 @@ export function AskGrowthOSPopup() {
                 disabled={!isElectron || !dictation.isAvailable || isSubmitting}
                 onToggle={dictation.toggle}
               />
-              <button
+              <TooltipButton
                 type="button"
                 onClick={() => void handleSubmit()}
                 disabled={!canSubmit}
                 className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-                title={t('chat.sendMessage')}
+                tooltip={t('chat.sendMessage')}
                 aria-label={t('chat.sendMessage')}
               >
                 {isSubmitting ? (
@@ -348,7 +349,7 @@ export function AskGrowthOSPopup() {
                 ) : (
                   <ArrowUp className="h-3.5 w-3.5" />
                 )}
-              </button>
+              </TooltipButton>
             </div>
           </div>
           {dictation.status === 'recording' ? (

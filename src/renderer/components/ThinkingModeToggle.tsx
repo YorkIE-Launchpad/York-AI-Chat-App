@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Brain } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../store';
+import { IconTooltipButton } from './ui/Tooltip';
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
 
@@ -20,6 +21,7 @@ export function ThinkingModeToggle({ className = '' }: ThinkingModeToggleProps) 
   const [isSaving, setIsSaving] = useState(false);
 
   const enabled = Boolean(appConfig?.enableThinking);
+  const hint = enabled ? t('chat.thinkingModeOnHint') : t('chat.thinkingModeOffHint');
 
   const toggle = useCallback(async () => {
     if (!isElectron || isSaving) return;
@@ -37,13 +39,12 @@ export function ThinkingModeToggle({ className = '' }: ThinkingModeToggleProps) 
   }, [enabled, isSaving, setAppConfig]);
 
   return (
-    <button
+    <IconTooltipButton
       type="button"
       onClick={() => void toggle()}
       disabled={isSaving || !appConfig}
       aria-pressed={enabled}
-      aria-label={enabled ? t('chat.thinkingModeOnHint') : t('chat.thinkingModeOffHint')}
-      title={enabled ? t('chat.thinkingModeOnHint') : t('chat.thinkingModeOffHint')}
+      tooltip={hint}
       className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
         enabled
           ? 'bg-accent/10 text-accent hover:bg-accent/15'
@@ -51,6 +52,6 @@ export function ThinkingModeToggle({ className = '' }: ThinkingModeToggleProps) 
       } ${className}`}
     >
       <Brain className="h-4 w-4" aria-hidden />
-    </button>
+    </IconTooltipButton>
   );
 }

@@ -2,6 +2,7 @@ import { Mic, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ExternalReferenceContent } from '../../../shared/external-reference';
 import { AttachmentImageThumb, ExternalReferenceChip, FileAttachmentChip } from '../attachments';
+import { IconTooltipButton } from '../ui/Tooltip';
 import type { AttachedMeeting } from '../MeetingPicker';
 
 export interface ComposerImage {
@@ -51,18 +52,17 @@ export function ComposerAttachments({
               alt={t('common.pastedImageAlt', { index: index + 1 })}
               variant="grid"
               removeButton={
-                <button
+                <IconTooltipButton
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     onRemoveImage(index);
                   }}
-                  title={t('common.removeImage')}
-                  aria-label={t('common.removeImage')}
-                  className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-error text-white opacity-0 transition-opacity group-hover:opacity-100"
+                  tooltip={t('common.removeImage')}
+                  className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-error text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
                 >
                   <X className="h-3 w-3" />
-                </button>
+                </IconTooltipButton>
               }
             />
           ))}
@@ -75,15 +75,14 @@ export function ComposerAttachments({
           filename={file.name}
           className="group"
           removeButton={
-            <button
+            <IconTooltipButton
               type="button"
               onClick={() => onRemoveFile(index)}
-              title={t('common.removeFile')}
-              aria-label={t('common.removeFile')}
+              tooltip={t('common.removeFile')}
               className={removeChipButton}
             >
               <X className="h-3.5 w-3.5" />
-            </button>
+            </IconTooltipButton>
           }
         />
       ))}
@@ -106,15 +105,14 @@ export function ComposerAttachments({
               {t('meetings.includeTranscript')}
             </label>
           </div>
-          <button
+          <IconTooltipButton
             type="button"
             onClick={() => onRemoveMeeting(meeting.meetingId)}
-            title={t('common.removeMeeting')}
-            aria-label={t('common.removeMeeting')}
+            tooltip={t('common.removeMeeting')}
             className={removeChipButton}
           >
             <X className="h-3.5 w-3.5" />
-          </button>
+          </IconTooltipButton>
         </div>
       ))}
 
@@ -124,15 +122,14 @@ export function ComposerAttachments({
           reference={reference}
           className="group"
           removeButton={
-            <button
+            <IconTooltipButton
               type="button"
               onClick={() => onRemoveReference(reference)}
-              title={t('references.remove')}
-              aria-label={t('references.remove')}
+              tooltip={t('references.remove')}
               className={removeChipButton}
             >
               <X className="h-3.5 w-3.5" />
-            </button>
+            </IconTooltipButton>
           }
         />
       ))}

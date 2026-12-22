@@ -6,6 +6,7 @@ import {
   type BudgetMeterTone,
 } from '../../shared/fe-budget-gate';
 import { useAppStore } from '../store';
+import { Tooltip } from './ui/Tooltip';
 
 function toneFillClass(tone: BudgetMeterTone): string {
   if (tone === 'over') return 'bg-error';
@@ -120,18 +121,19 @@ export function HubBudgetMeter() {
   };
 
   return (
-    <button
-      type="button"
-      onClick={openSettings}
-      className={`composer-budget-meter flex h-8 w-[3.25rem] shrink-0 cursor-pointer flex-col justify-center gap-0.5 rounded-xl border px-1.5 transition-colors hover:bg-surface-hover ${toneBorderClass(userTone)}`}
-      title={tooltip}
-      aria-label={tooltip}
-    >
-      <span className="sr-only">{t('workspace.budget.openSettings')}</span>
-      <BudgetUsageTrack percent={meterPercent} className="w-full" barClassName="h-1.5" />
-      {showProjectTrack && projectPercent != null && (
-        <BudgetUsageTrack percent={userPercent!} className="w-full" barClassName="h-1" />
-      )}
-    </button>
+    <Tooltip label={tooltip} side="top">
+      <button
+        type="button"
+        onClick={openSettings}
+        className={`composer-budget-meter flex h-8 w-[3.25rem] shrink-0 cursor-pointer flex-col justify-center gap-0.5 rounded-xl border px-1.5 transition-colors hover:bg-surface-hover ${toneBorderClass(userTone)}`}
+        aria-label={tooltip}
+      >
+        <span className="sr-only">{t('workspace.budget.openSettings')}</span>
+        <BudgetUsageTrack percent={meterPercent} className="w-full" barClassName="h-1.5" />
+        {showProjectTrack && projectPercent != null && (
+          <BudgetUsageTrack percent={userPercent!} className="w-full" barClassName="h-1" />
+        )}
+      </button>
+    </Tooltip>
   );
 }

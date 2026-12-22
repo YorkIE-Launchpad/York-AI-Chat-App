@@ -1,5 +1,6 @@
 import { Bug, TrendingUp, Repeat } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Tooltip } from '../ui/Tooltip';
 import {
   OPPORTUNITY_TARGET_LABELS,
   type MatterOpportunity,
@@ -104,12 +105,11 @@ export function MatterOpportunityList({
                           </span>
                         ) : null}
                         {opp.projectName ? (
-                          <span
-                            title={t('matter.project')}
-                            className="rounded-md border border-border-subtle px-1.5 py-0.5 text-[9px] font-medium normal-case tracking-normal text-text-secondary"
-                          >
-                            {opp.projectName}
-                          </span>
+                          <Tooltip label={t('matter.project')}>
+                            <span className="rounded-md border border-border-subtle px-1.5 py-0.5 text-[9px] font-medium normal-case tracking-normal text-text-secondary">
+                              {opp.projectName}
+                            </span>
+                          </Tooltip>
                         ) : null}
                         <span className="rounded-md border border-border-subtle px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-text-muted">
                           {opp.source} · {Math.round(opp.confidence * 100)}%

@@ -14,6 +14,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { ExternalReferenceContent } from '../../../shared/external-reference';
 import { useMenuPlacement } from '../../hooks/useMenuPlacement';
+import { IconTooltipButton, TooltipButton } from '../ui/Tooltip';
 
 interface ComposerAttachMenuProps {
   menuRef: RefObject<HTMLDivElement>;
@@ -127,7 +128,7 @@ export function ComposerAttachMenu({
 
   return (
     <div className="relative" ref={menuRef}>
-      <button
+      <IconTooltipButton
         type="button"
         onClick={onToggle}
         className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
@@ -135,13 +136,12 @@ export function ComposerAttachMenu({
             ? 'bg-surface-active text-text-primary'
             : 'text-text-muted hover:bg-surface-hover hover:text-text-primary'
         }`}
-        title={t('meetings.attachMenu')}
-        aria-label={t('meetings.attachMenu')}
+        tooltip={t('meetings.attachMenu')}
         aria-expanded={open}
         aria-haspopup="menu"
       >
         <Plus className={`h-4 w-4 transition-transform ${open ? 'rotate-45' : ''}`} />
-      </button>
+      </IconTooltipButton>
       {open ? (
         <div
           role="menu"
@@ -159,12 +159,12 @@ export function ComposerAttachMenu({
                 {group.label}
               </p>
               {group.items.map((item) => (
-                <button
+                <TooltipButton
                   key={item.id}
                   type="button"
                   role="menuitem"
                   disabled={item.disabled}
-                  title={item.title}
+                  tooltip={item.title ?? item.label}
                   onClick={() => {
                     onClose();
                     item.onSelect();
@@ -173,7 +173,7 @@ export function ComposerAttachMenu({
                 >
                   {item.icon}
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                </button>
+                </TooltipButton>
               ))}
             </div>
           ))}

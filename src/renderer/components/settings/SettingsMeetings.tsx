@@ -17,6 +17,7 @@ import {
   stopMeetingCapture,
 } from '../../meetings/meeting-audio-controller';
 import { SettingsContentSection } from './shared';
+import { TooltipButton } from '../ui/Tooltip';
 
 const DEFAULT_RUNTIME: MeetingsRuntimeConfig = {
   realtimeTranscriptionDelay: 'low',
@@ -273,7 +274,9 @@ export function SettingsMeetings() {
       });
       setLiveAssistActive(result.enabled);
       await refreshOverview();
-      setStatus(enabled ? t('meetings.liveAssistEnabledStatus') : t('meetings.liveAssistDisabledStatus'));
+      setStatus(
+        enabled ? t('meetings.liveAssistEnabledStatus') : t('meetings.liveAssistDisabledStatus')
+      );
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
     } finally {
@@ -531,9 +534,7 @@ export function SettingsMeetings() {
           </div>
         )}
         {overview?.meetingSttProvider === 'apple' && (
-          <p className="mb-2 text-xs text-text-muted">
-            {t('meetings.transcriptionProviderApple')}
-          </p>
+          <p className="mb-2 text-xs text-text-muted">{t('meetings.transcriptionProviderApple')}</p>
         )}
         {overview?.meetingSttProvider === 'openai' && (
           <p className="mb-2 text-xs text-text-muted">
@@ -720,14 +721,14 @@ export function SettingsMeetings() {
                       {formatDuration(selected.durationMs)}
                     </p>
                   </div>
-                  <button
+                  <TooltipButton
                     type="button"
                     onClick={() => void handleDelete(selected.id)}
                     className="rounded-md p-1.5 text-text-muted hover:bg-surface-hover hover:text-red-500"
-                    title={t('meetings.delete')}
+                    tooltip={t('meetings.delete')}
                   >
                     <Trash2 className="h-4 w-4" />
-                  </button>
+                  </TooltipButton>
                 </div>
                 {selected.notes ? (
                   <>

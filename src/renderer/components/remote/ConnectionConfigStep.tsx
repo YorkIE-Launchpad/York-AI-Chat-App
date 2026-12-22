@@ -6,6 +6,7 @@
 import { useTranslation } from 'react-i18next';
 import { Zap, Link2, Check, Copy, CheckCircle2 } from 'lucide-react';
 import type { TunnelStatus } from './types';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface Props {
   useLongConnection: boolean;
@@ -135,17 +136,17 @@ export function ConnectionConfigStep({
                 <code className="flex-1 px-3 py-2 bg-surface-hover rounded-lg text-sm font-mono text-text-secondary truncate">
                   http://127.0.0.1:{gatewayPort}/webhook/feishu
                 </code>
-                <button
+                <TooltipButton
                   onClick={(e) => {
                     e.stopPropagation();
                     onCopy(`http://127.0.0.1:${gatewayPort}/webhook/feishu`);
                   }}
                   className="p-2 rounded-lg hover:bg-surface-active transition-colors"
-                  title={t('remote.copyWebhook')}
+                  tooltip={t('remote.copyWebhook')}
                   aria-label={t('remote.copyWebhook')}
                 >
                   <Copy className="w-4 h-4 text-text-muted" />
-                </button>
+                </TooltipButton>
               </div>
             </div>
 

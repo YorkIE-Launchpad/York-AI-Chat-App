@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Download, X } from 'lucide-react';
 import type { ImageDownloadSource } from '../../utils/save-image';
 import { saveImageToDisk } from '../../utils/save-image';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface ImageLightboxProps {
   src: string;
@@ -54,7 +55,7 @@ export function ImageLightbox({ src, alt = '', onClose, download }: ImageLightbo
     >
       <div className="titlebar-no-drag absolute top-14 right-4 z-[10001] flex items-center gap-2 pointer-events-auto">
         {download && (
-          <button
+          <TooltipButton
             type="button"
             onMouseDown={(e) => {
               e.preventDefault();
@@ -66,13 +67,13 @@ export function ImageLightbox({ src, alt = '', onClose, download }: ImageLightbo
               void saveImageToDisk(download);
             }}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 transition-colors"
-            title={t('common.downloadImage')}
+            tooltip={t('common.downloadImage')}
             aria-label={t('common.downloadImage')}
           >
             <Download className="h-5 w-5" />
-          </button>
+          </TooltipButton>
         )}
-        <button
+        <TooltipButton
           type="button"
           onMouseDown={(e) => {
             e.preventDefault();
@@ -84,11 +85,11 @@ export function ImageLightbox({ src, alt = '', onClose, download }: ImageLightbo
             e.stopPropagation();
           }}
           className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 transition-colors"
-          title={t('common.close')}
+          tooltip={t('common.close')}
           aria-label={t('common.close')}
         >
           <X className="h-5 w-5" />
-        </button>
+        </TooltipButton>
       </div>
       <img
         src={src}

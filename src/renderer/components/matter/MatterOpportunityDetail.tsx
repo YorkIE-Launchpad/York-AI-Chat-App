@@ -8,6 +8,7 @@ import {
   type OpportunityReportPreview,
 } from '../../../shared/matter';
 import { OPPORTUNITY_KIND_CLASS, OpportunityKindIcon } from './MatterOpportunityList';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface MatterOpportunityDetailProps {
   opportunity: MatterOpportunity;
@@ -56,15 +57,15 @@ export function MatterOpportunityDetail({
             {opp.title}
           </h2>
         </div>
-        <button
+        <TooltipButton
           type="button"
           onClick={onClose}
           className="h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-hover"
-          title={t('common.close')}
+          tooltip={t('common.close')}
           aria-label={t('common.close')}
         >
           <X className="w-4 h-4" />
-        </button>
+        </TooltipButton>
       </div>
 
       <div className="px-4 py-3 space-y-3 max-h-[min(480px,50vh)] overflow-y-auto">
@@ -299,11 +300,11 @@ function Action({
   disabled?: boolean;
 }) {
   return (
-    <button
+    <TooltipButton
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title={title}
+      tooltip={title ?? label}
       className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-colors disabled:opacity-60 disabled:pointer-events-none ${
         danger
           ? 'border-error/30 text-error hover:bg-error/10'
@@ -314,6 +315,6 @@ function Action({
     >
       {icon}
       {label}
-    </button>
+    </TooltipButton>
   );
 }

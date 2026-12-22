@@ -3,8 +3,14 @@ import { createPortal } from 'react-dom';
 import { ExternalLink, Loader2, Maximize2, Minimize2, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { MEETING_PREP_MARKER, type MatterMeeting } from '../../../shared/matter';
-import { calendarOrbitSeverity, formatDueRelative, formatMeetingWhen, isDueUrgent } from '../../../shared/matter-time';
+import {
+  calendarOrbitSeverity,
+  formatDueRelative,
+  formatMeetingWhen,
+  isDueUrgent,
+} from '../../../shared/matter-time';
 import { MessageMarkdown } from '../MessageMarkdown';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface MatterMeetingDetailProps {
   meeting: MatterMeeting;
@@ -43,7 +49,10 @@ export function MatterMeetingDetail({
     (/·\s*w\//i.test(meeting.summary || '')
       ? (meeting.summary || '').split(/·/).slice(1).join('·').trim()
       : '');
-  const summaryLine = [whenLine, attendeeTail && !whenLine.includes(attendeeTail) ? attendeeTail : '']
+  const summaryLine = [
+    whenLine,
+    attendeeTail && !whenLine.includes(attendeeTail) ? attendeeTail : '',
+  ]
     .filter(Boolean)
     .join(' · ');
 
@@ -88,15 +97,15 @@ export function MatterMeetingDetail({
               {meetingTitle}
             </h2>
           </div>
-          <button
+          <TooltipButton
             type="button"
             onClick={onClose}
             className="h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-hover"
-            title={t('common.close')}
+            tooltip={t('common.close')}
             aria-label={t('common.close')}
           >
             <X className="w-4 h-4" />
-          </button>
+          </TooltipButton>
         </div>
 
         <div className="px-4 py-3 space-y-3 max-h-[min(480px,50vh)] overflow-y-auto">
@@ -130,16 +139,16 @@ export function MatterMeetingDetail({
                 {isPrepNote ? t('matter.detailPrepNote') : t('matter.detailRaw')}
               </p>
               {isPrepNote && rawDetails ? (
-                <button
+                <TooltipButton
                   type="button"
                   onClick={() => setPrepFullscreen(true)}
                   className="inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle px-2 text-[10px] font-semibold text-text-secondary hover:text-text-primary hover:bg-surface-hover"
-                  title={t('matter.prepFullscreen')}
+                  tooltip={t('matter.prepFullscreen')}
                   aria-label={t('matter.prepFullscreen')}
                 >
                   <Maximize2 className="w-3 h-3" />
                   {t('matter.prepFullscreen')}
-                </button>
+                </TooltipButton>
               ) : null}
             </div>
             {rawDetails ? (
@@ -222,11 +231,7 @@ export function MatterMeetingDetail({
                         <Sparkles className="w-3.5 h-3.5" />
                       )
                     }
-                    label={
-                      prepLoading
-                        ? t('matter.action.prepping')
-                        : t('matter.action.reprep')
-                    }
+                    label={prepLoading ? t('matter.action.prepping') : t('matter.action.reprep')}
                     onClick={onPrep}
                     disabled={prepLoading}
                     primary
@@ -238,25 +243,25 @@ export function MatterMeetingDetail({
                       onClick={onOpen}
                     />
                   ) : null}
-                  <button
+                  <TooltipButton
                     type="button"
                     onClick={() => setPrepFullscreen(false)}
                     className="titlebar-no-drag inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle px-3 text-[11px] font-medium text-text-secondary hover:text-text-primary hover:bg-surface-hover"
-                    title={t('matter.prepExitFullscreen')}
+                    tooltip={t('matter.prepExitFullscreen')}
                     aria-label={t('matter.prepExitFullscreen')}
                   >
                     <Minimize2 className="w-3.5 h-3.5" />
                     {t('matter.prepExitFullscreen')}
-                  </button>
-                  <button
+                  </TooltipButton>
+                  <TooltipButton
                     type="button"
                     onClick={() => setPrepFullscreen(false)}
                     className="titlebar-no-drag h-9 w-9 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-hover"
-                    title={t('common.close')}
+                    tooltip={t('common.close')}
                     aria-label={t('common.close')}
                   >
                     <X className="w-4 h-4" />
-                  </button>
+                  </TooltipButton>
                 </div>
               </header>
               <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6">
@@ -286,7 +291,9 @@ function DetailBlock({ label, children }: { label: string; children: string }) {
       <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-muted mb-1">
         {label}
       </p>
-      <p className="text-[13px] text-text-primary leading-relaxed whitespace-pre-wrap">{children}</p>
+      <p className="text-[13px] text-text-primary leading-relaxed whitespace-pre-wrap">
+        {children}
+      </p>
     </div>
   );
 }

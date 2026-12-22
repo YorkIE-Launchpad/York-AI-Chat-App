@@ -16,6 +16,7 @@ import {
   type LoopUpdateInput,
 } from '../../../shared/loops';
 import { LoopRow } from './LoopRow';
+import { Tooltip, TooltipButton } from '../ui/Tooltip';
 
 type LoopsTab = 'mine' | 'waiting' | 'closed';
 
@@ -192,7 +193,7 @@ export function LoopsPage({ onClose }: LoopsPageProps) {
             </h1>
             <p className="mt-1 text-[14px] text-text-secondary">{t('followUps.subtitle')}</p>
           </div>
-          <button
+          <TooltipButton
             type="button"
             onClick={() => setSettingsOpen((v) => !v)}
             className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
@@ -200,21 +201,21 @@ export function LoopsPage({ onClose }: LoopsPageProps) {
                 ? 'bg-accent-muted text-accent-text'
                 : 'text-text-muted hover:bg-surface-hover hover:text-text-primary'
             }`}
-            title={t('loops.settings')}
+            tooltip={t('loops.settings')}
             aria-label={t('loops.settings')}
             aria-expanded={settingsOpen}
           >
             <Settings className="h-4 w-4" />
-          </button>
-          <button
+          </TooltipButton>
+          <TooltipButton
             type="button"
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
-            title={t('common.close', { defaultValue: 'Close' })}
+            tooltip={t('common.close', { defaultValue: 'Close' })}
             aria-label={t('common.close', { defaultValue: 'Close' })}
           >
             <X className="h-4 w-4" />
-          </button>
+          </TooltipButton>
         </div>
 
         {settingsOpen ? (
@@ -378,18 +379,17 @@ export function LoopsPage({ onClose }: LoopsPageProps) {
                   {t('followUps.waitingOn')}
                 </button>
               </span>
-              <label
-                className="flex shrink-0 items-center gap-1.5 text-[11.5px]"
-                title={t('loops.generateHint')}
-              >
-                <input
-                  type="checkbox"
-                  className="accent-accent"
-                  checked={researchDraft}
-                  onChange={(e) => setResearchDraft(e.target.checked)}
-                />
-                {t('loops.generateOnAddToggle')}
-              </label>
+              <Tooltip label={t('loops.generateHint')}>
+                <label className="flex shrink-0 items-center gap-1.5 text-[11.5px]">
+                  <input
+                    type="checkbox"
+                    className="accent-accent"
+                    checked={researchDraft}
+                    onChange={(e) => setResearchDraft(e.target.checked)}
+                  />
+                  {t('loops.generateOnAddToggle')}
+                </label>
+              </Tooltip>
             </div>
           </form>
 

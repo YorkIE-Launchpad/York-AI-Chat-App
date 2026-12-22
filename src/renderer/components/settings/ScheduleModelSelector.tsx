@@ -13,6 +13,7 @@ import {
   YORK_LLM_DISPLAY_NAME,
   YORK_LLM_PROVIDER,
 } from '../../../shared/york-llm-config';
+import { TooltipButton } from '../ui/Tooltip';
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
 
@@ -158,7 +159,7 @@ export function ScheduleModelSelector({
     <div className="space-y-1.5">
       <div className="text-xs text-text-muted">{t('schedule.model')}</div>
       <div ref={rootRef} className="relative">
-        <button
+        <TooltipButton
           type="button"
           onClick={() => {
             if (!disabled && !isLoading) setIsOpen((open) => !open);
@@ -171,7 +172,7 @@ export function ScheduleModelSelector({
               ? 'border-accent text-text-primary'
               : 'text-text-secondary hover:text-text-primary'
           } disabled:cursor-not-allowed disabled:opacity-50`}
-          title={t('schedule.modelHint')}
+          tooltip={t('schedule.modelHint')}
         >
           <span className="inline-flex min-w-0 items-center gap-1.5">
             <span className="truncate font-medium tracking-[-0.01em]">{displayName}</span>
@@ -181,7 +182,7 @@ export function ScheduleModelSelector({
               isOpen ? 'rotate-180' : ''
             }`}
           />
-        </button>
+        </TooltipButton>
 
         {isOpen && (
           <div

@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
+import { IconTooltipButton } from '../ui/Tooltip';
 
 interface ChatFindBarProps {
   query: string;
@@ -59,35 +60,32 @@ export function ChatFindBar({
       >
         {status}
       </span>
-      <button
+      <IconTooltipButton
         type="button"
         className={iconButton}
         onClick={onPrevious}
         disabled={total === 0}
-        title={t('chat.find.previous')}
-        aria-label={t('chat.find.previous')}
+        tooltip={t('chat.find.previous')}
       >
         <ChevronUp className="h-4 w-4" />
-      </button>
-      <button
+      </IconTooltipButton>
+      <IconTooltipButton
         type="button"
         className={iconButton}
         onClick={onNext}
         disabled={total === 0}
-        title={t('chat.find.next')}
-        aria-label={t('chat.find.next')}
+        tooltip={t('chat.find.next')}
       >
         <ChevronDown className="h-4 w-4" />
-      </button>
-      <button
+      </IconTooltipButton>
+      <IconTooltipButton
         type="button"
         className={iconButton}
         onClick={onClose}
-        title={t('chat.find.close')}
-        aria-label={t('chat.find.close')}
+        tooltip={t('chat.find.close')}
       >
         <X className="h-4 w-4" />
-      </button>
+      </IconTooltipButton>
     </div>
   );
 }

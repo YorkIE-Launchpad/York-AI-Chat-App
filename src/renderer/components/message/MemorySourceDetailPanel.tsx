@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import type { MemoryInspectSessionResult, MemoryReadResult } from '../../types';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface MemorySourceDetailPanelProps {
   memoryId: string;
@@ -14,9 +15,7 @@ export function MemorySourceDetailPanel({ memoryId, onClose }: MemorySourceDetai
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<MemoryReadResult | null>(null);
-  const [inspectedSession, setInspectedSession] = useState<MemoryInspectSessionResult | null>(
-    null
-  );
+  const [inspectedSession, setInspectedSession] = useState<MemoryInspectSessionResult | null>(null);
   const [inspecting, setInspecting] = useState(false);
 
   useEffect(() => {
@@ -120,21 +119,19 @@ export function MemorySourceDetailPanel({ memoryId, onClose }: MemorySourceDetai
               {detail?.title || t('memory.detailTitle', 'Memory detail')}
             </h2>
           </div>
-          <button
+          <TooltipButton
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-text-muted hover:bg-surface-hover hover:text-text-primary"
-            title={t('common.close', 'Close')}
+            tooltip={t('common.close', 'Close')}
             aria-label={t('common.close', 'Close')}
           >
             <X className="h-4 w-4" />
-          </button>
+          </TooltipButton>
         </div>
 
         <div className="mt-4 min-h-0 flex-1 overflow-y-auto space-y-3">
-          {loading && (
-            <p className="text-sm text-text-muted">{t('common.loading', 'Loading…')}</p>
-          )}
+          {loading && <p className="text-sm text-text-muted">{t('common.loading', 'Loading…')}</p>}
           {error && !loading && <p className="text-sm text-error">{error}</p>}
           {detail && !loading && (
             <>
@@ -179,8 +176,7 @@ export function MemorySourceDetailPanel({ memoryId, onClose }: MemorySourceDetai
               {inspectedSession && (
                 <div className="space-y-2 rounded-lg border border-border-muted bg-background-secondary/60 p-3">
                   <p className="text-xs text-text-muted">
-                    {inspectedSession.sourceWorkspace ||
-                      t('memory.noWorkspace', 'No workspace')}
+                    {inspectedSession.sourceWorkspace || t('memory.noWorkspace', 'No workspace')}
                   </p>
                   <p className="text-sm font-medium text-text-primary">
                     {inspectedSession.session.summary}

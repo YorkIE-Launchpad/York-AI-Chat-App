@@ -78,6 +78,7 @@ import { formatClock, greetingKey, relativeAgo } from './today/today-format';
 import { ToolsHealthNote } from './health/ToolsHealthNote';
 import { FOCUS_COMPOSER_EVENT } from '../hooks/useNavigation';
 import { prefetchChatPanels } from '../utils/prefetch-chat-panels';
+import { TooltipButton } from './ui/Tooltip';
 
 export function WelcomeView() {
   const { t } = useTranslation();
@@ -932,18 +933,18 @@ export function WelcomeView() {
               alt={t('welcome.pastedImageAlt', { index: index + 1 })}
               variant="grid"
               removeButton={
-                <button
+                <TooltipButton
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     removeImage(index);
                   }}
-                  title={t('common.removeImage')}
+                  tooltip={t('common.removeImage')}
                   aria-label={t('common.removeImage')}
                   className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-error text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                 >
                   <X className="w-3 h-3" />
-                </button>
+                </TooltipButton>
               }
             />
           ))}
@@ -959,15 +960,15 @@ export function WelcomeView() {
               filename={file.name}
               className="group"
               removeButton={
-                <button
+                <TooltipButton
                   type="button"
                   onClick={() => removeFile(index)}
-                  title={t('common.removeFile')}
+                  tooltip={t('common.removeFile')}
                   aria-label={t('common.removeFile')}
                   className="w-6 h-6 rounded-full bg-error/10 hover:bg-error/20 text-error flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
-                </button>
+                </TooltipButton>
               }
             />
           ))}
@@ -1002,19 +1003,19 @@ export function WelcomeView() {
                   {t('meetings.includeTranscript')}
                 </label>
               </div>
-              <button
+              <TooltipButton
                 type="button"
                 onClick={() =>
                   setAttachedMeetings((prev) =>
                     prev.filter((item) => item.meetingId !== meeting.meetingId)
                   )
                 }
-                title={t('common.removeMeeting')}
+                tooltip={t('common.removeMeeting')}
                 aria-label={t('common.removeMeeting')}
                 className="w-6 h-6 rounded-full bg-error/10 hover:bg-error/20 text-error flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
               >
                 <X className="w-3.5 h-3.5" />
-              </button>
+              </TooltipButton>
             </div>
           ))}
         </div>
@@ -1028,7 +1029,7 @@ export function WelcomeView() {
               reference={reference}
               className="group"
               removeButton={
-                <button
+                <TooltipButton
                   type="button"
                   onClick={() =>
                     setAttachedReferences((prev) =>
@@ -1041,12 +1042,12 @@ export function WelcomeView() {
                       )
                     )
                   }
-                  title={t('references.remove')}
+                  tooltip={t('references.remove')}
                   aria-label={t('references.remove')}
                   className="w-6 h-6 rounded-full bg-error/10 hover:bg-error/20 text-error flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
-                </button>
+                </TooltipButton>
               }
             />
           ))}
@@ -1138,7 +1139,7 @@ export function WelcomeView() {
       <div className="composer-toolbar">
         <div className="flex min-w-0 items-center gap-2">
           <div className="relative" ref={actionsMenuRef}>
-            <button
+            <TooltipButton
               type="button"
               onClick={() => {
                 setLoopMenuOpen(false);
@@ -1149,13 +1150,13 @@ export function WelcomeView() {
                   ? 'bg-accent/10 text-accent'
                   : 'text-text-muted hover:bg-surface-hover hover:text-text-primary'
               }`}
-              title={t('welcome.actionsMenu')}
+              tooltip={t('welcome.actionsMenu')}
               aria-label={t('welcome.actionsMenu')}
               aria-expanded={actionsMenuOpen || loopMenuOpen}
               aria-haspopup="menu"
             >
               <Plus className="h-5 w-5" />
-            </button>
+            </TooltipButton>
             {actionsMenuOpen && (
               <div
                 role="menu"
@@ -1361,30 +1362,30 @@ export function WelcomeView() {
           </div>
           <ComposerModeDropdown disabled={isSubmitting} />
           {composerMode !== 'image' && skillsOffDraft && (
-            <button
+            <TooltipButton
               type="button"
               onClick={() => setSkillsOffDraft(false)}
               className="flex h-8 shrink-0 items-center gap-1 rounded-xl px-2 text-[12px] font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
-              title={t('skills.enableForChat')}
+              tooltip={t('skills.enableForChat')}
             >
               <PackageX className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{t('skills.disabledForChatBadge')}</span>
-            </button>
+            </TooltipButton>
           )}
           {customWorkingDir && composerMode !== 'image' && (
             <span className="composer-working-dir flex h-8 min-w-0 max-w-[12rem] items-center rounded-lg pl-2 text-xs text-text-muted">
               <span className="truncate" title={customWorkingDir}>
                 {workingDirLabel(customWorkingDir)}
               </span>
-              <button
+              <TooltipButton
                 type="button"
                 onClick={handleResetWorkingDir}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-surface-hover hover:text-text-primary"
-                title={t('welcome.resetWorkingFolder')}
+                tooltip={t('welcome.resetWorkingFolder')}
                 aria-label={t('welcome.resetWorkingFolder')}
               >
                 <X className="h-3.5 w-3.5" />
-              </button>
+              </TooltipButton>
             </span>
           )}
         </div>
@@ -1401,16 +1402,16 @@ export function WelcomeView() {
               onToggle={toggleDictation}
             />
           )}
-          <button
+          <TooltipButton
             type="submit"
             disabled={!canSubmit || isSubmitting}
             onPointerEnter={() => prefetchChatPanels()}
             aria-label={t('welcome.letsGo')}
-            title={t('welcome.letsGo')}
+            tooltip={t('welcome.letsGo')}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ArrowUp className="h-4 w-4" />
-          </button>
+          </TooltipButton>
         </div>
       </div>
     </form>
@@ -1504,14 +1505,14 @@ export function WelcomeView() {
           <span className="font-medium text-text-primary">{t('welcome.incognitoActive')}</span>
           <span className="text-text-muted">·</span>
           <span>{t('welcome.incognitoActiveHint')}</span>
-          <button
+          <TooltipButton
             type="button"
             onClick={() => setIncognitoDraft(false)}
             className="ml-1 rounded-full p-0.5 text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
-            title={t('common.close')}
+            tooltip={t('common.close')}
           >
             <X className="w-3 h-3" />
-          </button>
+          </TooltipButton>
         </div>
       )}
       {composer}

@@ -36,6 +36,7 @@ import {
 } from '../../shared/updater-types';
 import { PanelErrorBoundary } from './PanelErrorBoundary';
 import { SettingsSubagents } from './settings/SettingsSubagents';
+import { TooltipButton } from './ui/Tooltip';
 
 interface SettingsPanelProps {
   onClose: () => void;
@@ -292,10 +293,10 @@ export function SettingsPanel({ onClose, initialTab = 'connectors' }: SettingsPa
                 </p>
               )}
               {group.tabs.map((tab) => (
-                <button
+                <TooltipButton
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  title={compactSidebar ? tab.label : undefined}
+                  tooltip={tab.label}
                   aria-current={activeTab === tab.id ? 'page' : undefined}
                   className={`flex w-full items-center rounded-md text-left transition-colors ${
                     compactSidebar ? 'justify-center p-2.5' : 'h-8 gap-2.5 px-2.5'
@@ -315,7 +316,7 @@ export function SettingsPanel({ onClose, initialTab = 'connectors' }: SettingsPa
                       {tab.label}
                     </span>
                   )}
-                </button>
+                </TooltipButton>
               ))}
             </div>
           ))}
@@ -323,13 +324,13 @@ export function SettingsPanel({ onClose, initialTab = 'connectors' }: SettingsPa
         <div
           className={`${compactSidebar ? 'p-1.5' : 'p-3'} flex-shrink-0 space-y-2 border-t border-border-subtle`}
         >
-          <button
+          <TooltipButton
             onClick={onClose}
             className={`w-full py-2 ${compactSidebar ? 'px-2' : 'px-4'} rounded-lg bg-background hover:bg-background transition-colors text-text-secondary text-sm`}
-            title={compactSidebar ? t('common.close') : undefined}
+            tooltip={t('common.close')}
           >
             {compactSidebar ? <X className="w-4 h-4 mx-auto" /> : t('common.close')}
-          </button>
+          </TooltipButton>
 
           {!compactSidebar && appVersion && (
             <p className="text-[10px] text-text-muted text-center select-text">
@@ -392,27 +393,27 @@ export function SettingsPanel({ onClose, initialTab = 'connectors' }: SettingsPa
               )}
 
               {showRestartButton ? (
-                <button
+                <TooltipButton
                   type="button"
                   onClick={() => void quitAndInstall()}
                   disabled={updaterInstalling}
-                  title={t('general.restartToUpdate')}
+                  tooltip={t('general.restartToUpdate')}
                   className={`w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent ${
                     compactSidebar ? 'p-2' : 'px-3 py-2'
                   } text-xs font-medium text-white hover:opacity-90 disabled:opacity-50`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${updaterInstalling ? 'animate-spin' : ''}`} />
                   {!compactSidebar && t('general.restartToUpdate')}
-                </button>
+                </TooltipButton>
               ) : (
                 updaterStatus.status !== 'ready' &&
                 updaterStatus.status !== 'downloading' &&
                 updaterStatus.status !== 'available' && (
-                  <button
+                  <TooltipButton
                     type="button"
                     onClick={() => void checkForUpdates()}
                     disabled={updaterChecking || updaterStatus.status === 'checking'}
-                    title={t('general.checkForUpdates')}
+                    tooltip={t('general.checkForUpdates')}
                     className={`w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-border ${
                       compactSidebar ? 'p-2' : 'px-3 py-1.5'
                     } text-[11px] text-text-secondary hover:border-accent/50 hover:text-text-primary disabled:opacity-50`}
@@ -423,7 +424,7 @@ export function SettingsPanel({ onClose, initialTab = 'connectors' }: SettingsPa
                       }`}
                     />
                     {!compactSidebar && t('general.checkForUpdates')}
-                  </button>
+                  </TooltipButton>
                 )
               )}
 
@@ -458,14 +459,14 @@ export function SettingsPanel({ onClose, initialTab = 'connectors' }: SettingsPa
               </p>
             )}
           </div>
-          <button
+          <TooltipButton
             onClick={onClose}
             className="p-2 rounded-lg hover:bg-surface-hover transition-colors"
-            title={t('common.close')}
+            tooltip={t('common.close')}
             aria-label={t('common.close')}
           >
             <X className="w-5 h-5 text-text-secondary" />
-          </button>
+          </TooltipButton>
         </div>
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 pb-10 pt-2 lg:px-9">
           <div className="max-w-[860px] w-full min-w-0 mx-auto">

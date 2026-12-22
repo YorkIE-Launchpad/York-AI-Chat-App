@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store';
 import { WorkflowsWorkspace } from './WorkflowsWorkspace';
 import { SettingsSchedule } from '../settings/SettingsSchedule';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface WorkflowsPageProps {
   onClose: () => void;
@@ -37,15 +38,15 @@ export function WorkflowsPage({ onClose }: WorkflowsPageProps) {
             </h1>
             <p className="mt-1 text-[14px] text-text-secondary">{t('automations.subtitle')}</p>
           </div>
-          <button
+          <TooltipButton
             type="button"
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
-            title={t('common.close', { defaultValue: 'Close' })}
+            tooltip={t('common.close', { defaultValue: 'Close' })}
             aria-label={t('common.close', { defaultValue: 'Close' })}
           >
             <X className="h-4 w-4" />
-          </button>
+          </TooltipButton>
         </div>
         <div className="mx-auto mt-4 w-full max-w-[1080px]">
           <div className="tab-row" role="tablist">

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { X, Mic, Loader2, Search } from 'lucide-react';
 import type { MeetingListItem } from '../types';
+import { TooltipButton } from './ui/Tooltip';
 
 export type AttachedMeeting = {
   meetingId: string;
@@ -94,15 +95,15 @@ export function MeetingPicker({ open, onClose, onSelect, excludeIds = [] }: Meet
             </h2>
             <p className="mt-1 text-sm text-text-secondary">{t('meetings.pickerDesc')}</p>
           </div>
-          <button
+          <TooltipButton
             type="button"
             onClick={onClose}
             className="rounded-lg p-2 text-text-secondary transition-colors hover:bg-surface-hover"
-            title={t('common.close')}
+            tooltip={t('common.close')}
             aria-label={t('common.close')}
           >
             <X className="h-5 w-5" />
-          </button>
+          </TooltipButton>
         </div>
 
         <div className="border-b border-border-subtle px-5 py-3">

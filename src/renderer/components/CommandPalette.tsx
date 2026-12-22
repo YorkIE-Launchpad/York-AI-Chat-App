@@ -25,6 +25,7 @@ import type { ChatSearchHit, ChatSearchScope } from '../../shared/chat-search';
 import { chatSearchHitToDivisionFields } from '../../shared/chat-search';
 import { activeDivisionFromSession, divisionLabel } from '../../shared/workspace-division';
 import { getInitialSessionTitle } from '../../shared/session-title';
+import { TooltipButton } from './ui/Tooltip';
 
 const isMac = typeof window !== 'undefined' && window.electronAPI?.platform === 'darwin';
 export const MOD = isMac ? '⌘' : 'Ctrl+';
@@ -383,7 +384,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           />
           {busy ? <Loader2 className="h-4 w-4 animate-spin text-text-muted" /> : null}
           {trimmed ? (
-            <button
+            <TooltipButton
               type="button"
               onClick={() => setScope((s) => (s === 'workspace' ? 'all' : 'workspace'))}
               className={`rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
@@ -391,10 +392,10 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   ? 'border-accent/40 bg-accent-muted text-accent-text'
                   : 'border-border-subtle text-text-muted hover:bg-surface-hover'
               }`}
-              title={scope === 'all' ? t('palette.scopeAllHint') : t('palette.scopeHereHint')}
+              tooltip={scope === 'all' ? t('palette.scopeAllHint') : t('palette.scopeHereHint')}
             >
               {scope === 'all' ? t('palette.scopeAll') : t('palette.scopeHere')}
-            </button>
+            </TooltipButton>
           ) : null}
           <span className="kbd">esc</span>
         </div>

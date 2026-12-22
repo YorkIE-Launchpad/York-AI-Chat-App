@@ -3,6 +3,7 @@ import { useState, useMemo, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy, Check } from 'lucide-react';
 import hljs from 'highlight.js';
+import { TooltipButton } from '../ui/Tooltip';
 
 // Sanitize highlight.js output - only allow highlight span tags
 const sanitizeHighlight = (html: string): string =>
@@ -52,10 +53,10 @@ export const CodeBlock = memo(function CodeBlock({ language, children }: CodeBlo
     >
       <div className="absolute top-2 right-2 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
         <span className="text-xs text-text-muted px-2 py-1 rounded bg-surface">{language}</span>
-        <button
+        <TooltipButton
           onClick={handleCopy}
           className="w-7 h-7 flex items-center justify-center rounded bg-surface hover:bg-surface-hover transition-colors"
-          title={copied ? t('common.copied') : t('common.copyCode')}
+          tooltip={copied ? t('common.copied') : t('common.copyCode')}
           aria-label={copied ? t('common.copied') : t('common.copyCode')}
         >
           {copied ? (
@@ -63,7 +64,7 @@ export const CodeBlock = memo(function CodeBlock({ language, children }: CodeBlo
           ) : (
             <Copy className="w-3.5 h-3.5 text-text-muted" />
           )}
-        </button>
+        </TooltipButton>
       </div>
       <pre className="code-block">
         {highlightedHtml ? (

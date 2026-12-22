@@ -11,6 +11,7 @@ import {
 import type { Loop } from '../../../shared/loops';
 import { useAppStore } from '../../store';
 import { formatClock, relativeAgo } from './today-format';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface TodayRailProps {
   meetings: MatterMeeting[];
@@ -172,16 +173,16 @@ export function TodayRail({
         <section className="rounded-[14px] border border-border-subtle bg-surface p-4">
           <div className="mb-2.5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.05em] text-text-muted">
             {t('today.rail.schedule')}
-            <button
+            <TooltipButton
               type="button"
               onClick={onRefreshMeetings}
               disabled={meetingsFetching}
               className="ml-auto flex h-6 w-6 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
-              title={t('matter.meetingsRefresh')}
+              tooltip={t('matter.meetingsRefresh')}
               aria-label={t('matter.meetingsRefresh')}
             >
               <RefreshCw className={`h-3 w-3 ${meetingsFetching ? 'animate-spin' : ''}`} />
-            </button>
+            </TooltipButton>
           </div>
           {schedule.length === 0 ? (
             <p className="text-[13px] text-text-muted">{t('today.rail.scheduleEmpty')}</p>

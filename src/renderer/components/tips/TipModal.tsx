@@ -2,6 +2,7 @@ import { useEffect, useId, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Lightbulb, X } from 'lucide-react';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface TipModalProps {
   title: ReactNode;
@@ -51,15 +52,15 @@ export function TipModal({ title, body, media, footerHint, action, onDismiss }: 
             <Lightbulb className="h-3 w-3" />
             {t('tips.badge')}
           </span>
-          <button
+          <TooltipButton
             type="button"
             onClick={onDismiss}
             className="rounded-md p-0.5 text-text-muted hover:bg-surface-hover hover:text-text-primary"
-            title={t('tips.dismiss')}
+            tooltip={t('tips.dismiss')}
             aria-label={t('tips.dismiss')}
           >
             <X className="h-3.5 w-3.5" />
-          </button>
+          </TooltipButton>
         </div>
 
         {media}
