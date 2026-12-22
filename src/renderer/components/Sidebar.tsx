@@ -40,12 +40,15 @@ import {
   Download,
   FolderInput,
   Loader2,
+  AppWindow,
 } from 'lucide-react';
 import type { Session } from '../types';
 import { renameKeyAction, resolveRenameTitle } from '../utils/session-rename';
 import { MAX_RENAMED_SESSION_TITLE_LENGTH } from '../../shared/session-title';
 import { DivisionSwitcher } from './DivisionSwitcher';
-import { Menu } from './ui/Menu';
+import { Menu, type MenuEntry } from './ui/Menu';
+import { ContextMenu } from './ui/ContextMenu';
+import { Tooltip, TooltipButton } from './ui/Tooltip';
 import { MOD, SIDEBAR_IMPORT_EVENT, SIDEBAR_JOIN_EVENT } from './CommandPalette';
 import {
   activeDivisionFromSession,
@@ -84,37 +87,40 @@ function SidebarNavItem({
   tag?: string;
   onClick: () => void;
 }) {
+  const tip = shortcut ? `${hint} (${shortcut})` : hint;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={shortcut ? `${hint} (${shortcut})` : hint}
-      aria-current={active ? 'page' : undefined}
-      className={`group flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] font-medium transition-colors ${
-        active
-          ? 'bg-accent-muted text-text-primary'
-          : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-      }`}
-    >
-      <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-accent-text' : 'text-text-muted'}`} />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {tag ? (
-        <span className="shrink-0 rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-accent-text ring-1 ring-accent-text/40">
-          {tag}
-        </span>
-      ) : null}
-      {badge > 0 ? (
-        <span
-          className={`min-w-[18px] rounded-full px-1.5 text-center text-[10.5px] font-bold leading-[18px] ${
-            badgeTone === 'urgent'
-              ? 'bg-error/15 text-error'
-              : 'bg-surface-hover text-text-secondary'
-          }`}
-        >
-          {badge > 99 ? '99+' : badge}
-        </span>
-      ) : null}
-    </button>
+    <Tooltip label={tip} side="right">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={tip}
+        aria-current={active ? 'page' : undefined}
+        className={`group flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] font-medium transition-colors ${
+          active
+            ? 'bg-accent-muted text-text-primary'
+            : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+        }`}
+      >
+        <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-accent-text' : 'text-text-muted'}`} />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {tag ? (
+          <span className="shrink-0 rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-accent-text ring-1 ring-accent-text/40">
+            {tag}
+          </span>
+        ) : null}
+        {badge > 0 ? (
+          <span
+            className={`min-w-[18px] rounded-full px-1.5 text-center text-[10.5px] font-bold leading-[18px] ${
+              badgeTone === 'urgent'
+                ? 'bg-error/15 text-error'
+                : 'bg-surface-hover text-text-secondary'
+            }`}
+          >
+            {badge > 99 ? '99+' : badge}
+          </span>
+        ) : null}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -137,32 +143,34 @@ function SidebarRailButton({
   disabled?: boolean;
   dashed?: boolean;
 }) {
+  const tip = tag ? `${label} (${tag})` : label;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={tag ? `${label} (${tag})` : label}
-      aria-label={tag ? `${label}, ${tag}` : label}
-      aria-current={active ? 'page' : undefined}
-      className={`relative flex h-9 w-9 flex-col items-center justify-center rounded-lg transition-colors disabled:opacity-50 ${
-        active
-          ? 'bg-accent-muted text-accent-text'
-          : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-      } ${dashed ? 'border border-dashed border-border' : ''}`}
-    >
-      <Icon className={tag ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
-      {tag ? (
-        <span className="text-[8px] font-bold uppercase leading-none tracking-wide text-accent-text">
-          {tag}
-        </span>
-      ) : null}
-      {badge > 0 ? (
-        <span className="absolute -right-0.5 -top-0.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-error px-0.5 text-[9px] font-bold text-white">
-          {badge > 9 ? '9+' : badge}
-        </span>
-      ) : null}
-    </button>
+    <Tooltip label={tip} side="right">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={tag ? `${label}, ${tag}` : label}
+        aria-current={active ? 'page' : undefined}
+        className={`relative flex h-9 w-9 flex-col items-center justify-center rounded-lg transition-colors disabled:opacity-50 ${
+          active
+            ? 'bg-accent-muted text-accent-text'
+            : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+        } ${dashed ? 'border border-dashed border-border' : ''}`}
+      >
+        <Icon className={tag ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+        {tag ? (
+          <span className="text-[8px] font-bold uppercase leading-none tracking-wide text-accent-text">
+            {tag}
+          </span>
+        ) : null}
+        {badge > 0 ? (
+          <span className="absolute -right-0.5 -top-0.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-error px-0.5 text-[9px] font-bold text-white">
+            {badge > 9 ? '9+' : badge}
+          </span>
+        ) : null}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -325,15 +333,16 @@ function SidebarUpdateButton({ compact = false }: { compact?: boolean }) {
 
   if (compact) {
     return (
-      <button
+      <TooltipButton
         type="button"
         onClick={() => void quitAndInstall()}
         disabled={updaterInstalling}
         className="w-9 h-9 rounded-2xl flex items-center justify-center bg-accent text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
-        title={t('sidebar.restartToUpdate')}
+        tooltip={t('sidebar.restartToUpdate')}
+        tooltipSide="right"
       >
         <RefreshCw className={`w-4 h-4 ${updaterInstalling ? 'animate-spin' : ''}`} />
-      </button>
+      </TooltipButton>
     );
   }
 
@@ -380,6 +389,8 @@ export function Sidebar() {
   const matterBadgeCount = useAppStore((s) => s.matterBadgeCount);
   const matterEnabled =
     useAppStore((s) => s.appConfig?.matterEnabled ?? s.appConfig?.matterRuntime?.enabled) !== false;
+  const multiWindowChat = useAppStore((s) => s.appConfig?.multiWindowChat === true);
+  const poppedOutSessionIds = useAppStore((s) => s.poppedOutSessionIds);
   const chatLoopBySessionId = useAppStore((s) => s.chatLoopBySessionId);
   const {
     deleteSession,
@@ -392,11 +403,18 @@ export function Sidebar() {
     exportSession,
     moveSession,
     joinCollabSession,
+    invoke,
     isElectron,
   } = useIPC();
   const nav = useNavigation();
   const setGlobalNotice = useAppStore((s) => s.setGlobalNotice);
   const [hoveredSession, setHoveredSession] = useState<string | null>(null);
+  const [openSessionMenuId, setOpenSessionMenuId] = useState<string | null>(null);
+  const [sessionContextMenu, setSessionContextMenu] = useState<{
+    sessionId: string;
+    x: number;
+    y: number;
+  } | null>(null);
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const skipRenameCommitRef = useRef(false);
@@ -783,6 +801,23 @@ export function Sidebar() {
 
   const handleSessionClick = useCallback(
     async (sessionId: string) => {
+      // Pop-out windows are separate views; sidebar clicks always navigate this window.
+      // Use ChatView "Show chat window" (window.focusSession) to raise the pop-out.
+
+      if (multiWindowChat && isElectron) {
+        const poppedOut = Boolean(useAppStore.getState().poppedOutSessionIds[sessionId]);
+        if (poppedOut) {
+          try {
+            await invoke<{ success: boolean }>({
+              type: 'window.claimSession',
+              payload: { sessionId, owner: 'main' },
+            });
+          } catch {
+            /* continue — main still opens the chat */
+          }
+        }
+      }
+
       const clicked = useAppStore.getState().sessions.find((item) => item.id === sessionId);
       if (clicked?.kind === 'brainstorm') {
         await nav.openChat(sessionId);
@@ -799,10 +834,12 @@ export function Sidebar() {
       const alreadyActive = state.activeSessionId === sessionId;
       const existingMessages = state.sessionStates[sessionId]?.messages ?? [];
       const existingSteps = state.sessionStates[sessionId]?.traceSteps ?? [];
+      const isPoppedOutInOtherWindow = Boolean(state.poppedOutSessionIds[sessionId]);
 
       // Already viewing this chat with messages loaded — nothing to do.
       // If messages are empty (failed/racy prior load), fall through and retry.
-      if (alreadyActive && existingMessages.length > 0) return;
+      // Popped-out chats do not receive live stream IPC in main — always re-hydrate.
+      if (alreadyActive && existingMessages.length > 0 && !isPoppedOutInOtherWindow) return;
 
       if (!alreadyActive) {
         discardActiveIncognitoIfLeaving(sessionId);
@@ -820,13 +857,14 @@ export function Sidebar() {
         if (sessionMessageLoadIds[sessionId] !== messageLoadId) return;
 
         const latestExisting = useAppStore.getState().sessionStates[sessionId]?.messages ?? [];
-        // Apply when empty, or when disk has more than memory (heals truncated
-        // loads from a previously incomplete message cache).
+        const poppedOut = Boolean(useAppStore.getState().poppedOutSessionIds[sessionId]);
+        // Apply when empty, when disk has more than memory, or when this chat is
+        // open in a pop-out (main no longer receives live stream events).
         if (
           messages.length > 0 &&
-          (latestExisting.length === 0 || messages.length > latestExisting.length)
+          (poppedOut || latestExisting.length === 0 || messages.length > latestExisting.length)
         ) {
-          setMessages(sessionId, messages);
+          useAppStore.getState().mergeHydratedMessages(sessionId, messages);
         }
       } catch (error) {
         console.error('[Sidebar] Failed to load messages:', error);
@@ -849,7 +887,9 @@ export function Sidebar() {
       discardActiveIncognitoIfLeaving,
       getSessionMessages,
       getSessionTraceSteps,
+      invoke,
       isElectron,
+      multiWindowChat,
       nav,
       openSessionWithDivision,
       setIncognitoDraft,
@@ -1027,12 +1067,6 @@ export function Sidebar() {
     }
   };
 
-  const handleDeleteSession = (e: React.MouseEvent, sessionId: string) => {
-    e.stopPropagation();
-    const session = sessions.find((item) => item.id === sessionId);
-    setPendingDeleteSession({ id: sessionId, title: session?.title ?? '' });
-  };
-
   const confirmPendingDelete = () => {
     if (!pendingDeleteSession) return;
     deleteSession(pendingDeleteSession.id);
@@ -1097,54 +1131,242 @@ export function Sidebar() {
     }
   };
 
-  const sessionTitlePaddingClass = (session: Session, controlsHidden: boolean) => {
-    if (controlsHidden) return '';
-    if (hoveredSession === session.id) return session.incognito ? 'pr-24' : 'pr-36';
-    if (session.pinned && session.incognito !== true) return 'pr-7';
-    return '';
+  const SESSION_ROW_ACTION_BTN =
+    'flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-active hover:text-text-primary disabled:cursor-not-allowed disabled:text-text-muted/35';
+
+  const focusChatPopoutWindow = useCallback(
+    async (sessionId: string) => {
+      if (!multiWindowChat || !isElectron) return;
+      try {
+        await invoke<{ success: boolean }>({
+          type: 'window.focusSession',
+          payload: { sessionId },
+        });
+      } catch (error) {
+        console.error('[Sidebar] Focus chat window failed:', error);
+      }
+    },
+    [invoke, isElectron, multiWindowChat]
+  );
+
+  const openSessionInNewWindow = useCallback(
+    async (sessionId: string) => {
+      if (!multiWindowChat || !isElectron) return;
+      if (poppedOutSessionIds[sessionId]) {
+        await focusChatPopoutWindow(sessionId);
+        return;
+      }
+      try {
+        const result = await invoke<{ success: boolean; error?: string }>({
+          type: 'window.openSession',
+          payload: { sessionId },
+        });
+        if (result?.success) return;
+        const messageKey =
+          result?.error === 'COLLAB_NOT_SUPPORTED'
+            ? 'sidebar.openInNewWindowCollab'
+            : 'sidebar.openInNewWindowFailed';
+        setGlobalNotice({
+          id: `notice-popout-${Date.now()}`,
+          type: 'error',
+          message: '',
+          messageKey,
+        });
+      } catch (error) {
+        console.error('[Sidebar] Open in new window failed:', error);
+        setGlobalNotice({
+          id: `notice-popout-${Date.now()}`,
+          type: 'error',
+          message: '',
+          messageKey: 'sidebar.openInNewWindowFailed',
+        });
+      }
+    },
+    [
+      focusChatPopoutWindow,
+      invoke,
+      isElectron,
+      multiWindowChat,
+      poppedOutSessionIds,
+      setGlobalNotice,
+    ]
+  );
+
+  const buildSessionContextMenuItems = useCallback(
+    (session: Session): MenuEntry[] => {
+      const exportPending = session.status === 'running';
+      const exportDisabled = exportingSessionId !== null || exportPending;
+      const canPopOut =
+        multiWindowChat && isElectron && !session.incognito && !session.collabRoomId;
+      const items: MenuEntry[] = [];
+
+      if (multiWindowChat && isElectron) {
+        const isPoppedOut = Boolean(poppedOutSessionIds[session.id]);
+        items.push({
+          id: 'open-new-window',
+          label: isPoppedOut ? t('chat.focusPopoutWindow') : t('sidebar.openInNewWindow'),
+          icon: <AppWindow className="h-3.5 w-3.5" />,
+          disabled: !canPopOut && !isPoppedOut,
+          onSelect: () => void openSessionInNewWindow(session.id),
+        });
+        items.push('separator');
+      }
+
+      items.push({
+        id: 'rename',
+        label: t('sidebar.rename'),
+        icon: <Pencil className="h-3.5 w-3.5" />,
+        onSelect: () => {
+          skipRenameCommitRef.current = false;
+          setRenamingSessionId(session.id);
+          setRenameDraft(session.title);
+        },
+      });
+
+      if (!session.incognito) {
+        items.push({
+          id: 'pin',
+          label: session.pinned ? t('sidebar.unpin') : t('sidebar.pin'),
+          icon: <Pin className="h-3.5 w-3.5" />,
+          onSelect: () => setSessionPinned(session.id, !session.pinned),
+        });
+      }
+
+      if (isElectron && !session.incognito) {
+        items.push({
+          id: 'move',
+          label: t('sidebar.moveChat'),
+          icon: <FolderInput className="h-3.5 w-3.5" />,
+          onSelect: () => {
+            setMoveError(null);
+            setMoveSessionTarget(session);
+          },
+        });
+        items.push({
+          id: 'export',
+          label: t(exportPending ? 'sidebar.exportPending' : 'sidebar.exportSession'),
+          icon: <Download className="h-3.5 w-3.5" />,
+          disabled: exportDisabled,
+          onSelect: () => void handleExportSession(session),
+        });
+      }
+
+      items.push('separator', {
+        id: 'delete',
+        label: t('common.delete'),
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        danger: true,
+        onSelect: () => setPendingDeleteSession({ id: session.id, title: session.title ?? '' }),
+      });
+
+      return items;
+    },
+    [
+      exportingSessionId,
+      isElectron,
+      multiWindowChat,
+      openSessionInNewWindow,
+      poppedOutSessionIds,
+      setSessionPinned,
+      t,
+    ]
+  );
+
+  const handleSessionContextMenu = (e: React.MouseEvent, session: Session) => {
+    if (isSelectMode || renamingSessionId === session.id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setSessionContextMenu({ sessionId: session.id, x: e.clientX, y: e.clientY });
   };
 
-  const renderDownloadButton = (session: Session) => {
-    if (session.incognito || !isElectron) return null;
-    const exportPending = session.status === 'running';
-    const disabled = exportingSessionId !== null || exportPending;
+  const renderPoppedOutSessionBadge = (session: Session) => {
+    if (!multiWindowChat || session.incognito || session.collabRoomId || !isElectron) return null;
+    if (!poppedOutSessionIds[session.id]) return null;
     return (
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={(e) => {
-          e.stopPropagation();
-          void handleExportSession(session);
-        }}
-        className="absolute right-[6.875rem] top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-active hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-        title={t(exportPending ? 'sidebar.exportPending' : 'sidebar.exportSession')}
-        aria-label={t(exportPending ? 'sidebar.exportPending' : 'sidebar.exportSession')}
-      >
-        {exportingSessionId === session.id ? (
-          <Loader2 className="h-3 w-3 animate-spin" />
-        ) : (
-          <Download className="h-3 w-3" />
-        )}
-      </button>
+      <Tooltip label={t('chat.focusPopoutWindow')} side="top">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            void focusChatPopoutWindow(session.id);
+          }}
+          className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-lg text-accent transition-colors hover:bg-surface-active"
+          aria-label={t('chat.focusPopoutWindow')}
+        >
+          <AppWindow className="h-3.5 w-3.5" />
+        </button>
+      </Tooltip>
     );
   };
 
-  const renderMoveButton = (session: Session) => {
-    if (session.incognito || !isElectron) return null;
+  const renderSessionRowActions = (session: Session, isIncognitoRow: boolean) => {
+    const showMenuTrigger = hoveredSession === session.id || openSessionMenuId === session.id;
+    const showPin = !isIncognitoRow && session.pinned && !showMenuTrigger;
+    if (!showMenuTrigger && !showPin) return null;
+
     return (
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setMoveError(null);
-          setMoveSessionTarget(session);
-        }}
-        className="absolute right-[5.25rem] top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-active hover:text-text-primary"
-        title={t('sidebar.moveChat')}
-        aria-label={t('sidebar.moveChat')}
-      >
-        <FolderInput className="h-3 w-3" />
-      </button>
+      <div className="flex shrink-0 items-center" data-session-row-actions="">
+        {showPin ? (
+          <Tooltip side="top" label={t('sidebar.unpin')}>
+            <button
+              type="button"
+              onClick={(e) => handleTogglePinSession(e, session)}
+              className={`${SESSION_ROW_ACTION_BTN} text-accent`}
+              aria-label={t('sidebar.unpin')}
+            >
+              <Pin className="h-3.5 w-3.5 fill-current" />
+            </button>
+          </Tooltip>
+        ) : null}
+        {showMenuTrigger ? (
+          <Menu
+            align="right"
+            side="bottom"
+            items={buildSessionContextMenuItems(session)}
+            onOpenChange={(open) => {
+              setOpenSessionMenuId(open ? session.id : null);
+            }}
+            trigger={({ open, toggle }) => (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggle();
+                }}
+                aria-label={t('sidebar.chatActions')}
+                aria-expanded={open}
+                aria-haspopup="menu"
+                className={`${SESSION_ROW_ACTION_BTN} ${open ? 'bg-surface-active text-text-primary' : ''}`}
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+            )}
+          />
+        ) : null}
+      </div>
+    );
+  };
+
+  const renderSessionActivityIndicators = (session: Session, isRenaming: boolean) => {
+    const showRunning = session.status === 'running' && !isRenaming;
+    const showPopout =
+      !isRenaming &&
+      multiWindowChat &&
+      !session.incognito &&
+      !session.collabRoomId &&
+      isElectron &&
+      Boolean(poppedOutSessionIds[session.id]);
+    if (!showRunning && !showPopout) return null;
+
+    return (
+      <div className="flex shrink-0 items-center gap-0.5">
+        {showRunning ? (
+          <span className="flex h-6 w-6 items-center justify-center" aria-hidden>
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+          </span>
+        ) : null}
+        {showPopout ? renderPoppedOutSessionBadge(session) : null}
+      </div>
     );
   };
 
@@ -1326,7 +1548,7 @@ export function Sidebar() {
               label={t('context.expandPanel')}
               onClick={toggleSidebar}
             />
-            <button
+            <TooltipButton
               type="button"
               onClick={toggleSidebar}
               className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
@@ -1334,11 +1556,12 @@ export function Sidebar() {
                   ? 'text-accent-text hover:bg-surface-hover'
                   : 'border border-dashed border-border text-text-muted hover:bg-surface-hover'
               }`}
-              title={
+              tooltip={
                 activeDivision
                   ? t('nav.workspaceTitle', { name: workspaceName })
                   : t('nav.selectWorkspace')
               }
+              tooltipSide="right"
               aria-label={
                 activeDivision
                   ? t('nav.workspaceTitle', { name: workspaceName })
@@ -1346,16 +1569,17 @@ export function Sidebar() {
               }
             >
               <WorkspaceIcon className="h-4 w-4" />
-            </button>
-            <button
+            </TooltipButton>
+            <TooltipButton
               type="button"
               onClick={handleNewSession}
-              title={`${t('nav.newChat')} (${MOD}N)`}
+              tooltip={`${t('nav.newChat')} (${MOD}N)`}
+              tooltipSide="right"
               aria-label={t('nav.newChat')}
               className="mt-1 flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-white transition-colors hover:bg-accent-hover"
             >
               <Plus className="h-4 w-4" />
-            </button>
+            </TooltipButton>
             <SidebarRailButton
               icon={Ghost}
               label={t('sidebar.incognitoTask')}
@@ -1408,23 +1632,26 @@ export function Sidebar() {
               label={t('sidebar.settings')}
               onClick={handleOpenSettings}
             />
-            <button
+            <TooltipButton
               type="button"
               onClick={toggleTheme}
               className="flex h-9 w-9 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-surface-hover"
-              title={t('sidebar.themeToggle')}
+              tooltip={t('sidebar.themeToggle')}
+              tooltipSide="right"
             >
               {themeIcon}
-            </button>
+            </TooltipButton>
             {user ? (
               <>
-                <div className="flex h-9 w-9 items-center justify-center" title={user.name}>
-                  <SidebarUserAvatar
-                    name={user.name}
-                    image={user.image}
-                    className="h-7 w-7 text-[10px]"
-                  />
-                </div>
+                <Tooltip label={user.name} side="right">
+                  <div className="flex h-9 w-9 items-center justify-center">
+                    <SidebarUserAvatar
+                      name={user.name}
+                      image={user.image}
+                      className="h-7 w-7 text-[10px]"
+                    />
+                  </div>
+                </Tooltip>
                 <SidebarRailButton
                   icon={LogOut}
                   label={t('sidebar.signOut')}
@@ -1443,46 +1670,50 @@ export function Sidebar() {
   return (
     <>
       <aside className="relative z-20 flex w-[16.5rem] shrink-0 flex-col overflow-hidden border-r border-border-subtle bg-background-secondary">
-        <div className="px-2.5 pb-2 pt-2.5">
-          <div className="flex items-center gap-1">
+        <div className="space-y-2 px-2.5 pb-2 pt-2.5">
+          {/* Workspace context + panel collapse = one chrome unit (one border, one rhythm). */}
+          <div className="flex min-h-11 rounded-xl border border-border-subtle bg-background/80">
             <div className="min-w-0 flex-1">
-              <DivisionSwitcher variant="header" />
+              <DivisionSwitcher variant="header" embedded />
             </div>
-            <button
+            <div className="w-px shrink-0 self-stretch bg-border-subtle" aria-hidden />
+            <TooltipButton
               onClick={toggleSidebar}
-              className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
-              title={t('context.collapsePanel')}
+              className="flex w-10 shrink-0 items-center justify-center rounded-none text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+              tooltip={t('context.collapsePanel')}
               aria-label={t('context.collapsePanel')}
             >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
+              <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden />
+            </TooltipButton>
           </div>
 
-          <div className="mt-2.5 flex h-8 items-stretch gap-1">
-            <button
+          {/* Primary create vs secondary start paths — don't stack chevrons on the accent CTA. */}
+          <div className="flex gap-2">
+            <TooltipButton
               type="button"
               onClick={handleNewSession}
-              className="flex flex-1 items-center gap-2 rounded-md bg-accent px-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-accent-hover"
-              title={`${t('nav.newChat')} (${MOD}N)`}
+              className="flex h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-accent px-3 text-[13px] font-semibold leading-none text-white shadow-sm transition-colors hover:bg-accent-hover"
+              tooltip={`${t('nav.newChat')} (${MOD}N)`}
+              aria-label={t('nav.newChat')}
             >
-              <Plus className="h-4 w-4" />
-              <span className="flex-1 text-left">{t('nav.newChat')}</span>
-              <span className="text-[11px] font-medium text-white/70">{MOD}N</span>
-            </button>
+              <Plus className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="truncate">{t('nav.newChat')}</span>
+            </TooltipButton>
             <Menu
+              className="flex shrink-0"
               items={newChatMenu}
               align="right"
               trigger={({ toggle, open }) => (
-                <button
+                <TooltipButton
                   type="button"
                   onClick={toggle}
                   aria-expanded={open}
                   aria-label={t('nav.newChatOptions')}
-                  title={t('nav.newChatOptions')}
-                  className="flex h-full w-8 items-center justify-center rounded-md border border-border-subtle text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+                  tooltip={t('nav.newChatOptions')}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
                 >
-                  <ChevronDown className="h-3.5 w-3.5" />
-                </button>
+                  <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden />
+                </TooltipButton>
               )}
             />
           </div>
@@ -1531,7 +1762,7 @@ export function Sidebar() {
               <span className="flex-1 text-[11px] font-bold uppercase tracking-[0.05em] text-text-muted">
                 {t('nav.chats')}
               </span>
-              <button
+              <TooltipButton
                 onClick={() => {
                   if (isSelectMode) {
                     exitSelectMode();
@@ -1544,11 +1775,11 @@ export function Sidebar() {
                     ? 'bg-accent text-white'
                     : 'text-text-muted hover:bg-surface-hover hover:text-text-primary'
                 }`}
-                title={t('sidebar.manage')}
+                tooltip={t('sidebar.manage')}
                 aria-label={t('sidebar.manage')}
               >
                 <ListChecks className="h-3.5 w-3.5" />
-              </button>
+              </TooltipButton>
             </div>
             <div className="flex items-center gap-1">
               <div className="relative min-w-0 flex-1">
@@ -1561,18 +1792,20 @@ export function Sidebar() {
                   className="h-7 w-full rounded-md border border-transparent bg-surface pl-8 pr-2.5 text-[12px] text-text-primary transition-colors placeholder:text-text-muted focus:border-border focus:outline-none"
                 />
               </div>
-              <button
+              <TooltipButton
                 onClick={() => setSearchAllWorkspaces((prev) => !prev)}
                 className={`h-7 shrink-0 rounded-md border px-2 text-[10.5px] font-medium transition-colors ${
                   searchAllWorkspaces
                     ? 'border-accent/40 bg-accent-muted text-accent-text'
                     : 'border-border-subtle text-text-muted hover:bg-surface-hover hover:text-text-secondary'
                 }`}
-                title={searchAllWorkspaces ? t('palette.scopeAllHint') : t('palette.scopeHereHint')}
+                tooltip={
+                  searchAllWorkspaces ? t('palette.scopeAllHint') : t('palette.scopeHereHint')
+                }
                 type="button"
               >
                 {searchAllWorkspaces ? t('palette.scopeAll') : t('palette.scopeHere')}
-              </button>
+              </TooltipButton>
             </div>
           </div>
 
@@ -1601,16 +1834,16 @@ export function Sidebar() {
                   disabled={creatingFolder}
                   className="min-w-0 flex-1 rounded-lg border border-border-subtle bg-background px-2 py-1.5 text-[12px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border"
                 />
-                <button
+                <TooltipButton
                   type="button"
                   onClick={() => void createPersonalFolder()}
                   disabled={creatingFolder || !newFolderName.trim()}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-background text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-40"
-                  title="Create folder"
+                  tooltip="Create folder"
                   aria-label="Create folder"
                 >
                   <FolderPlus className={`h-3.5 w-3.5 ${creatingFolder ? 'animate-pulse' : ''}`} />
-                </button>
+                </TooltipButton>
               </div>
               {displayFolders.length === 0 ? (
                 <div className="px-1 py-3">
@@ -1632,7 +1865,7 @@ export function Sidebar() {
                           aria-hidden
                           className="pointer-events-none absolute -left-[calc(0.5rem+1px)] top-[14px] h-px w-2 bg-border-muted"
                         />
-                        <button
+                        <TooltipButton
                           type="button"
                           onClick={() => selectPersonalFolder(folder)}
                           className={`flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-left transition-colors ${
@@ -1640,7 +1873,7 @@ export function Sidebar() {
                               ? 'bg-accent/10 text-accent'
                               : 'text-text-primary hover:bg-surface-hover/60'
                           }`}
-                          title={folder.name}
+                          tooltip={folder.name}
                           aria-expanded={!isCollapsed}
                         >
                           <span
@@ -1664,7 +1897,7 @@ export function Sidebar() {
                           <span className="shrink-0 text-[10px] font-medium text-text-muted">
                             {folderChats.length}
                           </span>
-                        </button>
+                        </TooltipButton>
                         {!isCollapsed ? (
                           <div className="relative ml-2 mt-0.5 border-l border-border-muted/80 pl-2">
                             {folderChats.length === 0 ? (
@@ -1695,7 +1928,8 @@ export function Sidebar() {
                                       }}
                                       onMouseEnter={() => setHoveredSession(session.id)}
                                       onMouseLeave={() => setHoveredSession(null)}
-                                      className={`group relative cursor-pointer rounded-lg px-2 py-1.5 transition-colors ${
+                                      onContextMenu={(e) => handleSessionContextMenu(e, session)}
+                                      className={`group/session relative cursor-pointer overflow-hidden rounded-lg px-2 py-1.5 transition-colors ${
                                         isSelectMode && isSelected
                                           ? 'bg-accent-muted/20'
                                           : isActive && !isSelectMode
@@ -1707,12 +1941,7 @@ export function Sidebar() {
                                         aria-hidden
                                         className="pointer-events-none absolute -left-[calc(0.5rem+1px)] top-1/2 h-px w-2 -translate-y-1/2 bg-border-muted/80"
                                       />
-                                      <div
-                                        className={`flex items-center gap-2 ${sessionTitlePaddingClass(
-                                          session,
-                                          isSelectMode || isRenaming
-                                        )}`}
-                                      >
+                                      <div className="flex min-w-0 flex-nowrap items-center gap-1">
                                         {isSelectMode && (
                                           <div
                                             className={`w-4 h-4 rounded flex items-center justify-center flex-shrink-0 transition-colors ${
@@ -1728,34 +1957,37 @@ export function Sidebar() {
                                           <Ghost className="w-3.5 h-3.5 text-text-muted flex-shrink-0" />
                                         )}
                                         {Boolean(session.collabRoomId) && !isSelectMode && (
-                                          <span
-                                            title={t('chat.collabSharedBadge')}
-                                            className="flex-shrink-0"
-                                          >
-                                            <Users
-                                              className="w-3.5 h-3.5 text-text-muted"
-                                              aria-hidden
-                                            />
-                                          </span>
+                                          <Tooltip label={t('chat.collabSharedBadge')}>
+                                            <span className="flex-shrink-0">
+                                              <Users
+                                                className="w-3.5 h-3.5 text-text-muted"
+                                                aria-hidden
+                                              />
+                                            </span>
+                                          </Tooltip>
                                         )}
                                         {isActiveLoop && !isSelectMode && (
-                                          <span className="flex-shrink-0 text-accent">
-                                            {loopStatus?.kind === 'goal' ? (
-                                              <Target className="w-3.5 h-3.5" />
-                                            ) : (
-                                              <RefreshCw
-                                                className="w-3.5 h-3.5 animate-spin"
-                                                style={{ animationDuration: '3s' }}
-                                              />
-                                            )}
-                                          </span>
+                                          <Tooltip
+                                            label={
+                                              loopStatus?.kind === 'goal'
+                                                ? t('loop.modeGoal')
+                                                : t('loop.modeLoop')
+                                            }
+                                          >
+                                            <span className="flex-shrink-0 text-accent">
+                                              {loopStatus?.kind === 'goal' ? (
+                                                <Target className="w-3.5 h-3.5" />
+                                              ) : (
+                                                <RefreshCw
+                                                  className="w-3.5 h-3.5 animate-spin"
+                                                  style={{ animationDuration: '3s' }}
+                                                />
+                                              )}
+                                            </span>
+                                          </Tooltip>
                                         )}
-                                        {session.status === 'running' && !isRenaming && (
-                                          <Loader2
-                                            className="h-3 w-3 flex-shrink-0 animate-spin text-accent"
-                                            aria-hidden="true"
-                                          />
-                                        )}
+                                        {!isSelectMode &&
+                                          renderSessionActivityIndicators(session, isRenaming)}
                                         <div className="min-w-0 flex-1">
                                           {isRenaming ? (
                                             <input
@@ -1777,7 +2009,7 @@ export function Sidebar() {
                                             />
                                           ) : (
                                             <div
-                                              className="truncate text-[13px] font-medium leading-5 text-text-primary"
+                                              className="truncate text-[13px] font-medium leading-6 text-text-primary"
                                               onDoubleClick={(e) => {
                                                 if (!isSelectMode) handleStartRename(e, session);
                                               }}
@@ -1786,53 +2018,10 @@ export function Sidebar() {
                                             </div>
                                           )}
                                         </div>
+                                        {!isSelectMode &&
+                                          !isRenaming &&
+                                          renderSessionRowActions(session, isIncognito)}
                                       </div>
-                                      {!isSelectMode && !isRenaming && (
-                                        <>
-                                          {hoveredSession === session.id &&
-                                            renderDownloadButton(session)}
-                                          {hoveredSession === session.id &&
-                                            renderMoveButton(session)}
-                                          {hoveredSession === session.id && (
-                                            <button
-                                              onClick={(e) => handleStartRename(e, session)}
-                                              className="absolute right-[3.625rem] top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-active transition-colors"
-                                              title={t('sidebar.rename')}
-                                            >
-                                              <Pencil className="w-3 h-3" />
-                                            </button>
-                                          )}
-                                          {hoveredSession === session.id && (
-                                            <button
-                                              onClick={(e) => handleDeleteSession(e, session.id)}
-                                              className="absolute right-8 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-text-muted hover:text-error hover:bg-surface-active transition-colors"
-                                              title={t('common.delete')}
-                                            >
-                                              <Trash2 className="w-3 h-3" />
-                                            </button>
-                                          )}
-                                          {!isIncognito &&
-                                            (session.pinned || hoveredSession === session.id) && (
-                                              <button
-                                                onClick={(e) => handleTogglePinSession(e, session)}
-                                                className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center transition-colors ${
-                                                  session.pinned
-                                                    ? 'text-accent hover:bg-surface-active'
-                                                    : 'text-text-muted hover:text-text-primary hover:bg-surface-active'
-                                                }`}
-                                                title={
-                                                  session.pinned
-                                                    ? t('sidebar.unpin')
-                                                    : t('sidebar.pin')
-                                                }
-                                              >
-                                                <Pin
-                                                  className={`w-3 h-3 ${session.pinned ? 'fill-current' : ''}`}
-                                                />
-                                              </button>
-                                            )}
-                                        </>
-                                      )}
                                     </div>
                                   );
                                 })}
@@ -1891,7 +2080,8 @@ export function Sidebar() {
                       }}
                       onMouseEnter={() => setHoveredSession(session.id)}
                       onMouseLeave={() => setHoveredSession(null)}
-                      className={`group relative cursor-pointer rounded-lg px-2 py-1.5 transition-colors ${
+                      onContextMenu={(e) => handleSessionContextMenu(e, session)}
+                      className={`group/session relative cursor-pointer overflow-hidden rounded-lg px-2 py-1.5 transition-colors ${
                         isSelectMode && isSelected
                           ? 'bg-accent-muted/20'
                           : isActive && !isSelectMode
@@ -1904,12 +2094,7 @@ export function Sidebar() {
                         aria-hidden
                         className="pointer-events-none absolute -left-[calc(0.5rem+1px)] top-1/2 h-px w-2 -translate-y-1/2 bg-border-muted"
                       />
-                      <div
-                        className={`flex items-center gap-2 ${sessionTitlePaddingClass(
-                          session,
-                          isSelectMode || isRenaming
-                        )}`}
-                      >
+                      <div className="flex min-w-0 flex-nowrap items-center gap-1">
                         {isSelectMode && (
                           <div
                             className={`w-4 h-4 rounded flex items-center justify-center flex-shrink-0 transition-colors ${
@@ -1925,35 +2110,33 @@ export function Sidebar() {
                           <Ghost className="w-3.5 h-3.5 text-text-muted flex-shrink-0" />
                         )}
                         {Boolean(session.collabRoomId) && !isSelectMode && (
-                          <span title={t('chat.collabSharedBadge')} className="flex-shrink-0">
-                            <Users className="w-3.5 h-3.5 text-text-muted" aria-hidden />
-                          </span>
+                          <Tooltip label={t('chat.collabSharedBadge')}>
+                            <span className="flex-shrink-0">
+                              <Users className="w-3.5 h-3.5 text-text-muted" aria-hidden />
+                            </span>
+                          </Tooltip>
                         )}
                         {isActiveLoop && !isSelectMode && (
-                          <span
-                            className="flex-shrink-0 text-accent"
-                            title={
+                          <Tooltip
+                            label={
                               loopStatus?.kind === 'goal' ? t('loop.modeGoal') : t('loop.modeLoop')
                             }
                           >
-                            {loopStatus?.kind === 'goal' ? (
-                              <Target className="w-3.5 h-3.5" />
-                            ) : (
-                              <RefreshCw
-                                className="w-3.5 h-3.5 animate-spin"
-                                style={{ animationDuration: '3s' }}
-                              />
-                            )}
-                          </span>
+                            <span className="flex-shrink-0 text-accent">
+                              {loopStatus?.kind === 'goal' ? (
+                                <Target className="w-3.5 h-3.5" />
+                              ) : (
+                                <RefreshCw
+                                  className="w-3.5 h-3.5 animate-spin"
+                                  style={{ animationDuration: '3s' }}
+                                />
+                              )}
+                            </span>
+                          </Tooltip>
                         )}
-                        {session.status === 'running' && !isRenaming && (
-                          <Loader2
-                            className="h-3 w-3 flex-shrink-0 animate-spin text-accent"
-                            aria-hidden="true"
-                          />
-                        )}
+                        {!isSelectMode && renderSessionActivityIndicators(session, isRenaming)}
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
                             {isRenaming ? (
                               <input
                                 autoFocus
@@ -1974,7 +2157,7 @@ export function Sidebar() {
                               />
                             ) : (
                               <div
-                                className="truncate text-[13px] font-medium leading-5 text-text-primary"
+                                className="min-w-0 truncate text-[13px] font-medium leading-6 text-text-primary"
                                 onDoubleClick={(e) => {
                                   if (!isSelectMode) handleStartRename(e, session);
                                 }}
@@ -1997,45 +2180,10 @@ export function Sidebar() {
                               </div>
                             )}
                         </div>
+                        {!isSelectMode &&
+                          !isRenaming &&
+                          renderSessionRowActions(session, isIncognito)}
                       </div>
-
-                      {!isSelectMode && !isRenaming && (
-                        <>
-                          {hoveredSession === session.id && renderDownloadButton(session)}
-                          {hoveredSession === session.id && renderMoveButton(session)}
-                          {hoveredSession === session.id && (
-                            <button
-                              onClick={(e) => handleStartRename(e, session)}
-                              className="absolute right-[3.625rem] top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-active transition-colors"
-                              title={t('sidebar.rename')}
-                            >
-                              <Pencil className="w-3 h-3" />
-                            </button>
-                          )}
-                          {hoveredSession === session.id && (
-                            <button
-                              onClick={(e) => handleDeleteSession(e, session.id)}
-                              className="absolute right-8 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-text-muted hover:text-error hover:bg-surface-active transition-colors"
-                              title={t('common.delete')}
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          )}
-                          {!isIncognito && (session.pinned || hoveredSession === session.id) && (
-                            <button
-                              onClick={(e) => handleTogglePinSession(e, session)}
-                              className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center transition-colors ${
-                                session.pinned
-                                  ? 'text-accent hover:bg-surface-active'
-                                  : 'text-text-muted hover:text-text-primary hover:bg-surface-active'
-                              }`}
-                              title={session.pinned ? t('sidebar.unpin') : t('sidebar.pin')}
-                            >
-                              <Pin className={`w-3 h-3 ${session.pinned ? 'fill-current' : ''}`} />
-                            </button>
-                          )}
-                        </>
-                      )}
                     </div>
                   );
                 })}
@@ -2120,34 +2268,34 @@ export function Sidebar() {
               ) : (
                 <div className="min-w-0 flex-1" />
               )}
-              <button
+              <TooltipButton
                 type="button"
                 onClick={handleOpenSettings}
                 className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
-                title={`${t('sidebar.settings')} (${MOD},)`}
+                tooltip={`${t('sidebar.settings')} (${MOD},)`}
                 aria-label={t('sidebar.settings')}
               >
                 <Settings className="h-3.5 w-3.5" />
-              </button>
-              <button
+              </TooltipButton>
+              <TooltipButton
                 type="button"
                 onClick={toggleTheme}
                 className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
-                title={t('sidebar.themeToggle')}
+                tooltip={t('sidebar.themeToggle')}
                 aria-label={t('sidebar.themeToggle')}
               >
                 {themeIcon}
-              </button>
+              </TooltipButton>
               {user ? (
-                <button
+                <TooltipButton
                   type="button"
                   onClick={() => void logout()}
                   className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
-                  title={t('sidebar.signOut')}
+                  tooltip={t('sidebar.signOut')}
                   aria-label={t('sidebar.signOut')}
                 >
                   <LogOut className="h-3.5 w-3.5" />
-                </button>
+                </TooltipButton>
               ) : null}
             </div>
             <SidebarUpdateButton />
@@ -2195,6 +2343,20 @@ export function Sidebar() {
       </aside>
       {joinSharedModal}
       {moveChatDialog}
+      <ContextMenu
+        open={sessionContextMenu !== null}
+        x={sessionContextMenu?.x ?? 0}
+        y={sessionContextMenu?.y ?? 0}
+        items={
+          sessionContextMenu
+            ? (() => {
+                const session = sessions.find((s) => s.id === sessionContextMenu.sessionId);
+                return session ? buildSessionContextMenuItems(session) : [];
+              })()
+            : []
+        }
+        onClose={() => setSessionContextMenu(null)}
+      />
     </>
   );
 }

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Sidebar session row layout fixture</title>
+    <style>
+      :root {
+        --bg: #f4f3f0;
+        --hover: rgba(0, 0, 0, 0.04);
+        --border: rgba(0, 0, 0, 0.08);
+        --text: #2f3437;
+        --muted: #9b9b9b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font: 500 13px/1.2 system-ui, sans-serif;
+        background: #e8e6e1;
+        padding: 24px;
+      }
+      .sidebar {
+        width: 16.5rem;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 4px;
+      }
+      .row {
+        position: relative;
+        display: flex;
+        min-width: 0;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 4px;
+        overflow: hidden;
+        padding: 6px 8px;
+        border-radius: 8px;
+        cursor: default;
+      }
+      .row.is-hovered {
+        background: var(--hover);
+      }
+      .title {
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        line-height: 24px;
+        color: var(--text);
+      }
+      .actions {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 2px;
+        border-left: 1px solid var(--border);
+        padding-left: 4px;
+        background: inherit;
+      }
+      .icon-btn {
+        display: flex;
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--muted);
+      }
+      .icon-btn:disabled {
+        color: rgba(155, 155, 155, 0.35);
+        cursor: not-allowed;
+      }
+      .narrow {
+        width: 11.5rem;
+        margin-top: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sidebar" id="sidebar-wide">
+      <div class="row is-hovered" id="row-wide">
+        <span class="title" id="title-wide">Act As a Senior AI System Architect</span>
+        <div class="actions" id="actions-wide" data-session-row-actions>
+          <button type="button" class="icon-btn" aria-label="open">W</button>
+          <button type="button" class="icon-btn" disabled aria-label="export">D</button>
+          <button type="button" class="icon-btn" aria-label="move">M</button>
+          <button type="button" class="icon-btn" aria-label="edit">E</button>
+          <button type="button" class="icon-btn" aria-label="delete">X</button>
+          <button type="button" class="icon-btn" aria-label="pin">P</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar narrow" id="sidebar-narrow">
+      <div class="row is-hovered" id="row-narrow">
+        <span class="title" id="title-narrow">Act As a Senior AI System Architect</span>
+        <div class="actions" id="actions-narrow" data-session-row-actions>
+          <button type="button" class="icon-btn" aria-label="open">W</button>
+          <button type="button" class="icon-btn" disabled aria-label="export">D</button>
+          <button type="button" class="icon-btn" aria-label="move">M</button>
+          <button type="button" class="icon-btn" aria-label="edit">E</button>
+          <button type="button" class="icon-btn" aria-label="delete">X</button>
+          <button type="button" class="icon-btn" aria-label="pin">P</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      window.__layoutMetrics = () => {
+        const cases = [
+          ['wide', 'title-wide', 'actions-wide'],
+          ['narrow', 'title-narrow', 'actions-narrow'],
+        ];
+        return cases.map(([name, titleId, actionsId]) => {
+          const title = document.getElementById(titleId);
+          const actions = document.getElementById(actionsId);
+          const firstBtn = actions.querySelector('.icon-btn');
+          const t = title.getBoundingClientRect();
+          const a = actions.getBoundingClientRect();
+          const b = firstBtn.getBoundingClientRect();
+          const titleRight = t.right;
+          const actionsLeft = a.left;
+          const firstBtnLeft = b.left;
+          return {
+            name,
+            overlapTitleActions: actionsLeft < titleRight - 1,
+            overlapTitleFirstBtn: firstBtnLeft < titleRight - 1,
+            titleRight,
+            actionsLeft,
+            actionsDisplay: getComputedStyle(actions).display,
+            rowFlexWrap: getComputedStyle(actions.closest('.row')).flexWrap,
+          };
+        });
+      };
+    </script>
+  </body>
+</html>
