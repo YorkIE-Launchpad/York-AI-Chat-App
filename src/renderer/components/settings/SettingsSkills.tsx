@@ -25,6 +25,7 @@ import { isHubSkillInstalled } from '../../../shared/hub-skill-install-state';
 import { useAppStore } from '../../store';
 import { SettingsContentSection } from './shared';
 import type { LocalizedBanner } from './shared';
+import { TooltipButton } from '../ui/Tooltip';
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
 
@@ -673,14 +674,14 @@ export function SettingsSkills({ isActive }: { isActive: boolean }) {
               <h3 className="text-lg font-semibold text-text-primary">
                 {t('skills.pluginListTitle')}
               </h3>
-              <button
+              <TooltipButton
                 onClick={() => setIsPluginModalOpen(false)}
                 className="p-2 rounded-lg hover:bg-surface-hover transition-colors"
-                title={t('common.close')}
+                tooltip={t('common.close')}
                 aria-label={t('common.close')}
               >
                 <X className="w-5 h-5 text-text-secondary" />
-              </button>
+              </TooltipButton>
             </div>
             <div className="p-5 space-y-3 overflow-y-auto max-h-[65vh]">
               {isPluginLoading ? (
@@ -881,14 +882,14 @@ export function SettingsSkills({ isActive }: { isActive: boolean }) {
               <h3 className="text-lg font-semibold text-text-primary">
                 {t('skills.hubSkillsListTitle')}
               </h3>
-              <button
+              <TooltipButton
                 onClick={() => setIsHubSkillsModalOpen(false)}
                 className="p-2 rounded-lg hover:bg-surface-hover transition-colors"
-                title={t('common.close')}
+                tooltip={t('common.close')}
                 aria-label={t('common.close')}
               >
                 <X className="w-5 h-5 text-text-secondary" />
-              </button>
+              </TooltipButton>
             </div>
             <div className="px-5 pt-4">
               <input
@@ -1007,7 +1008,7 @@ function SkillCard({
           )}
         </div>
         <div className="flex items-center gap-2">
-          <button
+          <TooltipButton
             onClick={onToggleEnabled}
             disabled={isLoading}
             className={`p-2 rounded-lg transition-colors ${
@@ -1015,19 +1016,19 @@ function SkillCard({
                 ? 'bg-success/10 text-success hover:bg-success/20'
                 : 'bg-surface-muted text-text-muted hover:bg-surface-active'
             }`}
-            title={skill.enabled ? t('common.disable') : t('common.enable')}
+            tooltip={skill.enabled ? t('common.disable') : t('common.enable')}
           >
             {skill.enabled ? <Power className="w-4 h-4" /> : <PowerOff className="w-4 h-4" />}
-          </button>
+          </TooltipButton>
           {onDelete && (
-            <button
+            <TooltipButton
               onClick={onDelete}
               disabled={isLoading}
               className="p-2 rounded-lg bg-error/10 text-error hover:bg-error/20 transition-colors"
-              title={t('common.delete')}
+              tooltip={t('common.delete')}
             >
               <Trash2 className="w-4 h-4" />
-            </button>
+            </TooltipButton>
           )}
         </div>
       </div>

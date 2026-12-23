@@ -2,6 +2,7 @@
 import { useTranslation } from 'react-i18next';
 import { X, ListOrdered, Send } from 'lucide-react';
 import type { Message, ContentBlock } from '../types';
+import { TooltipButton } from './ui/Tooltip';
 
 interface MessageQueueListProps {
   messages: Message[];
@@ -90,25 +91,25 @@ export function MessageQueueList({
               >
                 {index === 0 ? t('chat.queueStatusNext') : t('chat.queueStatusWaiting')}
               </span>
-              <button
+              <TooltipButton
                 type="button"
                 onClick={() => onSendNow(message.id)}
                 className="shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-accent hover:bg-accent-muted transition-colors opacity-80 group-hover:opacity-100"
-                title={t('chat.queueSendNowHint')}
+                tooltip={t('chat.queueSendNowHint')}
                 aria-label={t('chat.queueSendNow')}
               >
                 <Send className="w-3 h-3" aria-hidden />
                 {t('chat.queueSendNow')}
-              </button>
-              <button
+              </TooltipButton>
+              <TooltipButton
                 type="button"
                 onClick={() => onRemove(message.id)}
                 className="w-6 h-6 rounded-md flex items-center justify-center text-text-muted hover:text-error hover:bg-error/10 transition-colors shrink-0 opacity-70 group-hover:opacity-100"
-                title={t('chat.queueRemove')}
+                tooltip={t('chat.queueRemove')}
                 aria-label={t('chat.queueRemove')}
               >
                 <X className="w-3.5 h-3.5" />
-              </button>
+              </TooltipButton>
             </li>
           );
         })}

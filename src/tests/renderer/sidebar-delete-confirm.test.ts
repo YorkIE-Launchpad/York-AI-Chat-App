@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { createElement, type MouseEvent } from 'react';
+import { createElement, type MouseEvent, type ReactNode } from 'react';
 import TestRenderer, {
   act,
   type ReactTestInstance,
@@ -16,6 +16,11 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 vi.mock('../../renderer/auth/AuthContext', () => ({
   useAuth: () => ({ user: null, logout: vi.fn() }),
+}));
+
+vi.mock('../../renderer/components/ui/Tooltip', () => ({
+  Tooltip: ({ children }: { children: ReactNode }) => children,
+  TooltipProvider: ({ children }: { children: ReactNode }) => children,
 }));
 
 function makeSession(id: string, title: string): Session {
@@ -78,7 +83,9 @@ describe('Sidebar single-session delete confirmation', () => {
     act(() => {
       sessionRow(root, title).props.onMouseEnter();
     });
-    const deleteButton = sessionRow(root, title).findByProps({ title: i18n.t('common.delete') });
+    const deleteButton = sessionRow(root, title).findByProps({
+      'aria-label': i18n.t('common.delete'),
+    });
     act(() => {
       deleteButton.props.onClick({ stopPropagation() {} } as MouseEvent);
     });

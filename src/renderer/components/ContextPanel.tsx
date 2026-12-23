@@ -55,6 +55,7 @@ import type { SharedDocWithAccess } from '../../shared/shared-docs/types';
 import type { ConnectorStatus } from './settings/shared';
 import { getMcpToolDisplayName } from './message/toolHelpers';
 import { SharedDocsPanelControls } from './SharedDocsPanelControls';
+import { IconTooltipButton, Tooltip } from './ui/Tooltip';
 import { InspectorTabs, resolveInspectorTab } from './inspector/InspectorTabs';
 import { SessionSourcesPane } from './inspector/SessionSourcesPane';
 import { KnowledgeSourcesSection, useKnowledgeSources } from './inspector/KnowledgeSourcesSection';
@@ -444,13 +445,14 @@ export function ContextPanel() {
   if (contextPanelCollapsed) {
     return (
       <div className="flex w-10 shrink-0 items-start justify-center border-l border-border-muted bg-background pt-3">
-        <button
+        <IconTooltipButton
+          type="button"
           onClick={toggleContextPanel}
           className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors"
-          title={t('context.expandPanel')}
+          tooltip={t('context.expandPanel')}
         >
           <ChevronLeft className="w-4 h-4" />
-        </button>
+        </IconTooltipButton>
       </div>
     );
   }
@@ -461,13 +463,14 @@ export function ContextPanel() {
         sourceCount={sourceCount}
         fileCount={displayArtifacts.length}
         leading={
-          <button
+          <IconTooltipButton
+            type="button"
             onClick={toggleContextPanel}
             className="w-6 h-6 shrink-0 rounded-md flex items-center justify-center hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors"
-            title={t('context.collapsePanel')}
+            tooltip={t('context.collapsePanel')}
           >
             <ChevronRight className="w-3.5 h-3.5" />
-          </button>
+          </IconTooltipButton>
         }
       />
 
@@ -706,61 +709,73 @@ export function ContextPanel() {
                                           ? File
                                           : File;
 
+                      const artifactTip = canPreview
+                        ? t('context.previewHtml')
+                        : artifactPath || label;
                       return (
-                        <div
+                        <Tooltip
                           key={artifact.path || artifact.label || `artifact-${index}`}
-                          className={`flex items-center gap-2 px-4 py-1.5 transition-colors ${canClick ? 'cursor-pointer hover:bg-surface-hover' : ''}`}
-                          onClick={async () => {
-                            if (!canClick) return;
-                            if (artifact.doc && activeSessionId && currentWorkingDir) {
-                              const opened = await openSharedDoc({
-                                sessionId: activeSessionId,
-                                cwd: currentWorkingDir,
-                                docId: artifact.doc.id,
-                                doc: artifact.doc,
-                              });
-                              if (!opened.success && artifactPath && canPreview) {
+                          label={artifactTip}
+                          disabled={!artifactTip}
+                        >
+                          <div
+                            className={`flex items-center gap-2 px-4 py-1.5 transition-colors ${canClick ? 'cursor-pointer hover:bg-surface-hover' : ''}`}
+                            onClick={async () => {
+                              if (!canClick) return;
+                              if (artifact.doc && activeSessionId && currentWorkingDir) {
+                                const opened = await openSharedDoc({
+                                  sessionId: activeSessionId,
+                                  cwd: currentWorkingDir,
+                                  docId: artifact.doc.id,
+                                  doc: artifact.doc,
+                                });
+                                if (!opened.success && artifactPath && canPreview) {
+                                  openHtmlPreview(
+                                    artifactPath,
+                                    label,
+                                    previewKindFromPath(artifactPath) ?? undefined,
+                                    {
+                                      docId: artifact.doc.id,
+                                      permission: artifact.doc.permission,
+                                      s3UpdatedAt: artifact.doc.s3UpdatedAt,
+                                    }
+                                  );
+                                }
+                                return;
+                              }
+                              if (canPreview && artifactPath) {
                                 openHtmlPreview(
                                   artifactPath,
                                   label,
-                                  previewKindFromPath(artifactPath) ?? undefined,
-                                  {
-                                    docId: artifact.doc.id,
-                                    permission: artifact.doc.permission,
-                                    s3UpdatedAt: artifact.doc.s3UpdatedAt,
-                                  }
+                                  previewKindFromPath(artifactPath) ?? undefined
                                 );
+                                return;
                               }
-                              return;
-                            }
-                            if (canPreview && artifactPath) {
-                              openHtmlPreview(
+                              const revealed = await window.electronAPI.showItemInFolder(
                                 artifactPath,
-                                label,
-                                previewKindFromPath(artifactPath) ?? undefined
+                                currentWorkingDir ?? undefined
                               );
-                              return;
-                            }
-                            const revealed = await window.electronAPI.showItemInFolder(
-                              artifactPath,
-                              currentWorkingDir ?? undefined
-                            );
-                            if (!revealed) {
-                              setGlobalNotice({
-                                id: `artifact-reveal-failed-${Date.now()}`,
-                                type: 'warning',
-                                message: t('context.revealFailed'),
-                              });
-                            }
-                          }}
-                          title={canPreview ? t('context.previewHtml') : artifactPath || undefined}
-                        >
-                          <IconComponent className="w-3.5 h-3.5 text-text-muted shrink-0" />
-                          <span className="text-xs text-text-primary truncate flex-1">{label}</span>
-                          {canPreview && (
-                            <Eye className="w-3 h-3 text-text-muted shrink-0" aria-hidden="true" />
-                          )}
-                        </div>
+                              if (!revealed) {
+                                setGlobalNotice({
+                                  id: `artifact-reveal-failed-${Date.now()}`,
+                                  type: 'warning',
+                                  message: t('context.revealFailed'),
+                                });
+                              }
+                            }}
+                          >
+                            <IconComponent className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                            <span className="text-xs text-text-primary truncate flex-1">
+                              {label}
+                            </span>
+                            {canPreview && (
+                              <Eye
+                                className="w-3 h-3 text-text-muted shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
+                        </Tooltip>
                       );
                     })}
                   </div>
@@ -777,31 +792,34 @@ export function ContextPanel() {
               </p>
               <div className="flex items-center gap-1.5 min-w-0">
                 <FolderOpen className="w-3.5 h-3.5 text-text-muted shrink-0" />
-                <span
-                  className={`text-xs truncate flex-1 ${currentWorkingDir ? 'text-text-primary cursor-pointer hover:text-accent-primary transition-colors' : 'text-text-muted'}`}
-                  title={currentWorkingDir ? t('context.openInFileManager') : ''}
-                  onClick={() =>
-                    currentWorkingDir && window.electronAPI?.showItemInFolder(currentWorkingDir)
-                  }
-                >
-                  {currentWorkingDir
-                    ? formatPath(currentWorkingDir)
-                    : t('context.noFolderSelected')}
-                </span>
+                <Tooltip label={t('context.openInFileManager')} disabled={!currentWorkingDir}>
+                  <span
+                    className={`text-xs truncate flex-1 ${currentWorkingDir ? 'text-text-primary cursor-pointer hover:text-accent-primary transition-colors' : 'text-text-muted'}`}
+                    onClick={() =>
+                      currentWorkingDir && window.electronAPI?.showItemInFolder(currentWorkingDir)
+                    }
+                  >
+                    {currentWorkingDir
+                      ? formatPath(currentWorkingDir)
+                      : t('context.noFolderSelected')}
+                  </span>
+                </Tooltip>
                 {currentWorkingDir && (
-                  <button
+                  <IconTooltipButton
+                    type="button"
                     onClick={() => handleCopyPath(currentWorkingDir)}
-                    className="text-text-muted hover:text-text-primary transition-colors shrink-0 ml-1"
-                    title={t('context.copyPath')}
+                    className="text-text-muted hover:text-text-primary transition-colors shrink-0 ml-1 p-0.5"
+                    tooltip={t('context.copyPath')}
                   >
                     {copiedPath ? (
                       <Check className="w-3 h-3 text-success" />
                     ) : (
                       <Copy className="w-3 h-3" />
                     )}
-                  </button>
+                  </IconTooltipButton>
                 )}
-                <button
+                <IconTooltipButton
+                  type="button"
                   onClick={async () => {
                     setIsChangingDir(true);
                     try {
@@ -830,15 +848,15 @@ export function ContextPanel() {
                     }
                   }}
                   disabled={isChangingDir}
-                  className="text-text-muted hover:text-text-primary disabled:opacity-50 transition-colors shrink-0"
-                  title={t('context.changeDir')}
+                  className="text-text-muted hover:text-text-primary disabled:opacity-50 transition-colors shrink-0 p-0.5"
+                  tooltip={t('context.changeDir')}
                 >
                   {isChangingDir ? (
                     <Loader2 className="w-3 h-3 animate-spin" />
                   ) : (
                     <FolderSync className="w-3 h-3" />
                   )}
-                </button>
+                </IconTooltipButton>
               </div>
             </div>
           </div>
@@ -1026,19 +1044,16 @@ function ConnectorItem({
             ))}
         </button>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span
-            className={`w-2 h-2 rounded-full ${statusDotClass}`}
-            title={statusLabel}
-            aria-label={statusLabel}
-          />
+          <Tooltip label={statusLabel}>
+            <span className={`w-2 h-2 rounded-full ${statusDotClass}`} aria-label={statusLabel} />
+          </Tooltip>
           {(showConnect || showDisconnect || showReconnect || actionInFlight) && (
             <div className="flex items-center gap-0.5">
               {showConnect && (
-                <button
+                <IconTooltipButton
                   type="button"
                   disabled={actionInFlight !== null}
-                  title={t('mcp.connect')}
-                  aria-label={t('mcp.connect')}
+                  tooltip={t('mcp.connect')}
                   onClick={() => void runAction('connect')}
                   className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:opacity-50"
                 >
@@ -1047,14 +1062,13 @@ function ConnectorItem({
                   ) : (
                     <Plug className="w-3.5 h-3.5" />
                   )}
-                </button>
+                </IconTooltipButton>
               )}
               {showDisconnect && (
-                <button
+                <IconTooltipButton
                   type="button"
                   disabled={actionInFlight !== null}
-                  title={t('mcp.disconnect')}
-                  aria-label={t('mcp.disconnect')}
+                  tooltip={t('mcp.disconnect')}
                   onClick={() => void runAction('disconnect')}
                   className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:opacity-50"
                 >
@@ -1063,18 +1077,13 @@ function ConnectorItem({
                   ) : (
                     <Unplug className="w-3.5 h-3.5" />
                   )}
-                </button>
+                </IconTooltipButton>
               )}
               {showReconnect && (
-                <button
+                <IconTooltipButton
                   type="button"
                   disabled={actionInFlight !== null}
-                  title={
-                    isAtlassianCombinedDisplayName(server.name)
-                      ? t('mcp.reauthorize', { defaultValue: 'Re-authorize' })
-                      : t('mcp.reconnect')
-                  }
-                  aria-label={
+                  tooltip={
                     isAtlassianCombinedDisplayName(server.name)
                       ? t('mcp.reauthorize', { defaultValue: 'Re-authorize' })
                       : t('mcp.reconnect')
@@ -1087,7 +1096,7 @@ function ConnectorItem({
                   ) : (
                     <RefreshCw className="w-3.5 h-3.5" />
                   )}
-                </button>
+                </IconTooltipButton>
               )}
             </div>
           )}
@@ -1202,18 +1211,18 @@ function ZoomConnectorItem({
           <p className="text-xs text-text-muted truncate">{statusSubtitle}</p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span
-            className={`w-2 h-2 rounded-full ${isConnected ? 'bg-success' : 'bg-text-muted'}`}
-            title={statusLabel}
-            aria-label={statusLabel}
-          />
+          <Tooltip label={statusLabel}>
+            <span
+              className={`w-2 h-2 rounded-full ${isConnected ? 'bg-success' : 'bg-text-muted'}`}
+              aria-label={statusLabel}
+            />
+          </Tooltip>
           <div className="flex items-center gap-0.5">
             {!isConnected && (
-              <button
+              <IconTooltipButton
                 type="button"
                 disabled={actionInFlight !== null}
-                title={t('mcp.connect')}
-                aria-label={t('mcp.connect')}
+                tooltip={t('mcp.connect')}
                 onClick={() => void runAction('connect')}
                 className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:opacity-50"
               >
@@ -1222,14 +1231,13 @@ function ZoomConnectorItem({
                 ) : (
                   <Plug className="w-3.5 h-3.5" />
                 )}
-              </button>
+              </IconTooltipButton>
             )}
             {isConnected && (
-              <button
+              <IconTooltipButton
                 type="button"
                 disabled={actionInFlight !== null}
-                title={t('mcp.disconnect')}
-                aria-label={t('mcp.disconnect')}
+                tooltip={t('mcp.disconnect')}
                 onClick={() => void runAction('disconnect')}
                 className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-hover disabled:opacity-50"
               >
@@ -1238,7 +1246,7 @@ function ZoomConnectorItem({
                 ) : (
                   <Unplug className="w-3.5 h-3.5" />
                 )}
-              </button>
+              </IconTooltipButton>
             )}
           </div>
         </div>

@@ -23,6 +23,7 @@ import {
 } from '../../shared/workspace-division';
 import { applyActiveProjectBudgetToModels } from '../../shared/fe-budget-gate';
 import { useTranslation } from 'react-i18next';
+import { Tooltip, TooltipButton } from './ui/Tooltip';
 import {
   isYorkLlmSelection,
   useYorkLlmModels,
@@ -390,32 +391,34 @@ export function ModelSelector({
       ref={rootRef}
       className={`composer-model-selector ${fitContent ? '' : 'relative'} ${className}`}
     >
-      <button
-        type="button"
-        onClick={() => {
-          if (!isDisabled) setIsOpen((open) => !open);
-        }}
-        disabled={isDisabled}
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-        className={`inline-flex h-7 min-w-0 items-center gap-1 rounded-lg py-0 text-left text-[12px] transition-colors ${
-          fitContent ? 'w-auto max-w-[8.5rem] px-1.5' : 'h-8 w-full max-w-[11rem] rounded-xl px-2'
-        } ${
-          isOpen
-            ? 'bg-surface-hover text-text-primary'
-            : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-        } disabled:cursor-not-allowed`}
-        title={triggerTitle}
-      >
-        <span className="inline-flex min-w-0 flex-1 items-baseline gap-1 text-[12px] font-medium tracking-[-0.01em]">
-          <span className="truncate">{displayName}</span>
-        </span>
-        <ChevronDown
-          className={`composer-compact-chevron h-3 w-3 shrink-0 text-text-muted transition-transform ${
-            isOpen ? 'rotate-180' : ''
-          }`}
-        />
-      </button>
+      <Tooltip label={triggerTitle} side="top">
+        <button
+          type="button"
+          onClick={() => {
+            if (!isDisabled) setIsOpen((open) => !open);
+          }}
+          disabled={isDisabled}
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          aria-label={triggerTitle}
+          className={`inline-flex h-7 min-w-0 items-center gap-1 rounded-lg py-0 text-left text-[12px] transition-colors ${
+            fitContent ? 'w-auto max-w-[8.5rem] px-1.5' : 'h-8 w-full max-w-[11rem] rounded-xl px-2'
+          } ${
+            isOpen
+              ? 'bg-surface-hover text-text-primary'
+              : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+          } disabled:cursor-not-allowed`}
+        >
+          <span className="inline-flex min-w-0 flex-1 items-baseline gap-1 text-[12px] font-medium tracking-[-0.01em]">
+            <span className="truncate">{displayName}</span>
+          </span>
+          <ChevronDown
+            className={`composer-compact-chevron h-3 w-3 shrink-0 text-text-muted transition-transform ${
+              isOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+      </Tooltip>
 
       {isOpen && (
         <div
@@ -458,7 +461,7 @@ export function ModelSelector({
                     {AUTO_PREFERENCE_ORDER.map((preference) => {
                       const isActive = autoPreference === preference;
                       return (
-                        <button
+                        <TooltipButton
                           key={preference}
                           type="button"
                           onClick={(event) => {
@@ -470,7 +473,7 @@ export function ModelSelector({
                               ? 'bg-accent-muted text-accent'
                               : 'text-text-muted hover:bg-surface-hover hover:text-text-primary'
                           }`}
-                          title={
+                          tooltip={
                             preference === 'eco'
                               ? t('workspace.models.autoPrefEco', 'Prefer lower cost')
                               : preference === 'max'
@@ -479,7 +482,7 @@ export function ModelSelector({
                           }
                         >
                           {AUTO_PREFERENCE_SHORT_LABELS[preference]}
-                        </button>
+                        </TooltipButton>
                       );
                     })}
                   </div>

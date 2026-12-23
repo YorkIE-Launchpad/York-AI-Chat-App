@@ -63,6 +63,7 @@ import {
   writeProjectCatalogCache,
 } from '../../utils/project-catalog-cache';
 import { rememberRecentProject } from '../../utils/recent-projects';
+import { TooltipButton } from '../ui/Tooltip';
 
 const ACCENT_TINT = 'bg-accent/12 text-accent';
 const ACCENT_RING = 'ring-accent/40';
@@ -602,14 +603,14 @@ export function WorkflowsWorkspace() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
               Library
             </p>
-            <button
+            <TooltipButton
               type="button"
               onClick={() => void refresh()}
               className="rounded-lg p-1.5 text-text-muted transition hover:bg-surface-hover hover:text-text-primary"
-              title="Refresh"
+              tooltip="Refresh"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-            </button>
+            </TooltipButton>
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {workflows.length === 0 ? (
@@ -888,16 +889,16 @@ export function WorkflowsWorkspace() {
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
                       Runs
                     </p>
-                    <button
+                    <TooltipButton
                       type="button"
                       onClick={() => void refreshRuns()}
                       disabled={runsLoading}
                       className="rounded-lg p-1.5 text-text-muted transition hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
-                      title="Refresh runs"
+                      tooltip="Refresh runs"
                       aria-label="Refresh runs"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${runsLoading ? 'animate-spin' : ''}`} />
-                    </button>
+                    </TooltipButton>
                   </div>
                   <WorkflowRunsList
                     runs={runs}
@@ -955,16 +956,16 @@ function ActionButton({
           ? 'border border-transparent text-error hover:bg-error/10'
           : 'border border-border text-text-secondary hover:bg-surface-hover';
   return (
-    <button
+    <TooltipButton
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title={title}
+      tooltip={title ?? label}
       className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${styles}`}
     >
       <Icon className="h-3.5 w-3.5" />
       {label}
-    </button>
+    </TooltipButton>
   );
 }
 
@@ -1718,11 +1719,11 @@ function NodeInspector({
 
         <div className="flex flex-wrap items-center gap-2">
           {node.type !== 'trigger' ? (
-            <button
+            <TooltipButton
               type="button"
               disabled={busy || !dirty}
               onClick={() => void save()}
-              title={
+              tooltip={
                 busy
                   ? 'Busy…'
                   : !dirty
@@ -1733,7 +1734,7 @@ function NodeInspector({
             >
               <Check className="h-3.5 w-3.5" />
               Save step
-            </button>
+            </TooltipButton>
           ) : null}
           <button
             type="button"

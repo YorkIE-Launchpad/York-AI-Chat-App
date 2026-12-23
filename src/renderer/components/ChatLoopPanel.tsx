@@ -4,6 +4,7 @@ import { RefreshCw, Target, X } from 'lucide-react';
 import type { ChatLoopStatus } from '../types';
 import { normalizeGoalMaxIterations, parseIntervalToken } from '../../shared/loop/parse';
 import { DEFAULT_GOAL_INTERVAL_MS, DEFAULT_GOAL_MAX_ITERATIONS } from '../../shared/loop/types';
+import { TooltipButton } from './ui/Tooltip';
 
 export type ChatLoopPanelMode = 'interval' | 'goal';
 
@@ -54,7 +55,8 @@ export function ChatLoopPanel({
     textarea.style.height = 'auto';
     const next = Math.min(textarea.scrollHeight, PROMPT_TEXTAREA_MAX_HEIGHT_PX);
     textarea.style.height = `${next}px`;
-    textarea.style.overflowY = textarea.scrollHeight > PROMPT_TEXTAREA_MAX_HEIGHT_PX ? 'auto' : 'hidden';
+    textarea.style.overflowY =
+      textarea.scrollHeight > PROMPT_TEXTAREA_MAX_HEIGHT_PX ? 'auto' : 'hidden';
   };
 
   useEffect(() => {
@@ -167,15 +169,15 @@ export function ChatLoopPanel({
         <div id={titleId} className="text-[13px] font-medium text-text-primary">
           {t('loop.menuTitle')}
         </div>
-        <button
+        <TooltipButton
           type="button"
           onClick={onClose}
           className="rounded-lg p-1 text-text-muted hover:bg-surface-hover hover:text-text-primary"
-          title={t('common.close')}
+          tooltip={t('common.close')}
           aria-label={t('common.close')}
         >
           <X className="h-3.5 w-3.5" />
-        </button>
+        </TooltipButton>
       </div>
 
       <div className="space-y-3 p-3">

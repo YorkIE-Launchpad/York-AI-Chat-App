@@ -3,6 +3,7 @@
  */
 import { Bell, FormInput, ShieldCheck, Sparkles, Workflow } from 'lucide-react';
 import type { WorkflowNodeType } from '../../../../shared/workflows';
+import { TooltipButton } from '../../ui/Tooltip';
 
 const PALETTE: Array<{
   type: Exclude<WorkflowNodeType, 'trigger'>;
@@ -31,17 +32,17 @@ export function NodePalette({
       {PALETTE.map((item) => {
         const Icon = item.icon;
         return (
-          <button
+          <TooltipButton
             key={item.type}
             type="button"
             disabled={disabled}
             onClick={() => onAdd(item.type)}
-            title={`Add ${item.label}`}
+            tooltip={`Add ${item.label}`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-border-muted bg-background px-2 py-1.5 text-[11px] font-medium text-text-secondary transition hover:border-border hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Icon className="h-3.5 w-3.5 text-accent" />
             {item.label}
-          </button>
+          </TooltipButton>
         );
       })}
     </div>

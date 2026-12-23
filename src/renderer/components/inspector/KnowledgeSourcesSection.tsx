@@ -15,6 +15,7 @@ import type { KnowledgeScopeRef, KnowledgeSource } from '../../../shared/knowled
 import type { ExternalReferenceSource } from '../../../shared/external-reference';
 import { ConnectorReferencePicker } from '../ConnectorReferencePicker';
 import { useAppStore } from '../../store';
+import { TooltipButton } from '../ui/Tooltip';
 
 /** Loads chat + folder sources and stays in sync with main-process changes. */
 export function useKnowledgeSources(scopes: KnowledgeScopeRef[]) {
@@ -323,15 +324,15 @@ function RowAction({
   children: React.ReactNode;
 }) {
   return (
-    <button
+    <TooltipButton
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title={label}
+      tooltip={label}
       aria-label={label}
       className="rounded p-1 text-text-muted transition-colors hover:bg-surface-active hover:text-text-primary disabled:opacity-40"
     >
       {children}
-    </button>
+    </TooltipButton>
   );
 }

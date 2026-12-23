@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowUp, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface MatterAskBarProps {
   disabled?: boolean;
@@ -36,15 +37,15 @@ export function MatterAskBar({ disabled, onAsk }: MatterAskBarProps) {
             disabled={disabled}
             className="flex-1 min-w-0 bg-transparent text-sm text-text-primary placeholder:text-text-muted outline-none"
           />
-          <button
+          <TooltipButton
             type="button"
             onClick={submit}
             disabled={disabled || !value.trim()}
             className="h-8 w-8 rounded-xl flex items-center justify-center bg-accent text-white disabled:opacity-40 hover:opacity-90 transition-opacity"
-            title={t('matter.askTitle')}
+            tooltip={t('matter.askTitle')}
           >
             <ArrowUp className="w-4 h-4" />
-          </button>
+          </TooltipButton>
         </div>
         <p className="mt-2 px-1 text-[11px] leading-4 text-text-muted text-center">
           {t('matter.askDisclaimer')}

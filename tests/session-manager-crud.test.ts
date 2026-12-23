@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PERMISSION_AUTO_APPROVE_MS } from '../src/shared/permission-policy';
 import type { DatabaseInstance } from '../src/main/db/database';
 
 vi.mock('electron', () => ({
@@ -313,8 +314,8 @@ describe('SessionManager.handlePermissionResponse', () => {
 
     // Inject a fake pending permission via requestPermission
     const permissionPromise = manager.requestPermission('s1', 'tool-1', 'bash', { command: 'ls' });
+    await Promise.resolve();
 
-    // Synchronously resolve it
     manager.handlePermissionResponse('tool-1', 'allow');
 
     const result = await permissionPromise;
@@ -326,6 +327,128 @@ describe('SessionManager.handlePermissionResponse', () => {
     const manager = new SessionManager(db, vi.fn());
     // Should not throw
     expect(() => manager.handlePermissionResponse('nonexistent', 'deny')).not.toThrow();
+  });
+});
+
+// ------------------------------------------------------------------
+// stopSession + pending permissions
+// ------------------------------------------------------------------
+describe('SessionManager.stopSession pending permissions', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('denies pending permissions, dismisses UI, and prevents auto-approve after stop', async () => {
+    vi.useFakeTimers();
+    try {
+      const db = makeDb();
+      const sendToRenderer = vi.fn();
+      const manager = new SessionManager(db, sendToRenderer);
+
+      const permissionPromise = manager.requestPermission('s1', 'tool-stop', 'bash', {
+        command: 'ls',
+      });
+      await Promise.resolve();
+
+      manager.stopSession('s1');
+
+      await expect(permissionPromise).resolves.toBe('deny');
+      expect(sendToRenderer).toHaveBeenCalledWith({
+        type: 'permission.dismiss',
+        payload: { toolUseId: 'tool-stop', reason: 'cancelled' },
+      });
+
+      const dismissCount = sendToRenderer.mock.calls.filter(
+        (call) => call[0]?.type === 'permission.dismiss'
+      ).length;
+      await vi.advanceTimersByTimeAsync(120_000);
+      const dismissCountAfter = sendToRenderer.mock.calls.filter(
+        (call) => call[0]?.type === 'permission.dismiss'
+      ).length;
+      expect(dismissCountAfter).toBe(dismissCount);
+      expect(
+        sendToRenderer.mock.calls.some(
+          (call) =>
+            call[0]?.type === 'permission.dismiss' && call[0]?.payload?.reason === 'auto_approved'
+        )
+      ).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stop just before auto-approve resolves deny not allow', async () => {
+    vi.useFakeTimers();
+    try {
+      const db = makeDb();
+      const sendToRenderer = vi.fn();
+      const manager = new SessionManager(db, sendToRenderer);
+
+      const permissionPromise = manager.requestPermission('s1', 'tool-race', 'bash', {
+        command: 'rm -rf /',
+      });
+      await Promise.resolve();
+
+      await vi.advanceTimersByTimeAsync(PERMISSION_AUTO_APPROVE_MS - 1);
+      manager.stopSession('s1');
+
+      await expect(permissionPromise).resolves.toBe('deny');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(
+        sendToRenderer.mock.calls.some(
+          (call) =>
+            call[0]?.type === 'permission.dismiss' && call[0]?.payload?.reason === 'auto_approved'
+        )
+      ).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('after stop denies permission, late allow does not run a second permission resolution', async () => {
+    const db = makeDb();
+    const sendToRenderer = vi.fn();
+    const manager = new SessionManager(db, sendToRenderer);
+    const onPermissionResolved = vi.fn();
+
+    const permissionPromise = manager
+      .requestPermission('s1', 'tool-after-stop', 'bash', { command: 'id' })
+      .then((result) => {
+        onPermissionResolved(result);
+        return result;
+      });
+    await Promise.resolve();
+
+    manager.stopSession('s1');
+    await expect(permissionPromise).resolves.toBe('deny');
+    expect(onPermissionResolved).toHaveBeenCalledTimes(1);
+    expect(onPermissionResolved).toHaveBeenCalledWith('deny');
+
+    onPermissionResolved.mockClear();
+    const accepted = manager.handlePermissionResponse('tool-after-stop', 'allow');
+    expect(accepted).toBe(false);
+    expect(onPermissionResolved).not.toHaveBeenCalled();
+  });
+
+  it('stopSession on session A does not cancel session B pending permission', async () => {
+    vi.useFakeTimers();
+    try {
+      const db = makeDb();
+      const manager = new SessionManager(db, vi.fn());
+
+      const promiseA = manager.requestPermission('s-a', 'tool-a', 'bash', { command: 'a' });
+      await Promise.resolve();
+      const promiseB = manager.requestPermission('s-b', 'tool-b', 'bash', { command: 'b' });
+      await Promise.resolve();
+
+      manager.stopSession('s-a');
+
+      await expect(promiseA).resolves.toBe('deny');
+      manager.handlePermissionResponse('tool-b', 'allow');
+      await expect(promiseB).resolves.toBe('allow');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

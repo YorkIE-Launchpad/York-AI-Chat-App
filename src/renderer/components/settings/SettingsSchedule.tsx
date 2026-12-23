@@ -32,6 +32,7 @@ import {
 import { workflowWorkspaceLabel } from '../../../shared/workflows';
 import { isYorkLlmSelection, yorkLlmDisplayName } from '../../hooks/useYorkLlmModels';
 import { YORK_LLM_DISPLAY_NAME, YORK_LLM_PROVIDER } from '../../../shared/york-llm-config';
+import { TooltipButton } from '../ui/Tooltip';
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
 
@@ -463,9 +464,7 @@ export function SettingsSchedule({ isActive }: { isActive: boolean }) {
     setEditingTaskSnapshot(null);
     setPrompt('');
     setCwd(workingDir || '');
-    setWorkspaceBinding(
-      normalizeScheduleBinding(sessionFieldsFromActiveDivision(activeDivision))
-    );
+    setWorkspaceBinding(normalizeScheduleBinding(sessionFieldsFromActiveDivision(activeDivision)));
     setRunAt(toLocalDateTimeInput(defaultRunAt));
     setScheduleMode('once');
     setSelectedTimes(['08:00']);
@@ -880,10 +879,10 @@ export function SettingsSchedule({ isActive }: { isActive: boolean }) {
                       >
                         {t('schedule.runNow')}
                       </button>
-                      <button
+                      <TooltipButton
                         onClick={() => stopTaskRun(task)}
                         disabled={isLoading || !isTaskRunning}
-                        title={
+                        tooltip={
                           isTaskRunning
                             ? t('schedule.stopRunTitleActive')
                             : t('schedule.stopRunTitleIdle')
@@ -895,7 +894,7 @@ export function SettingsSchedule({ isActive }: { isActive: boolean }) {
                         }`}
                       >
                         {t('schedule.stopExecution')}
-                      </button>
+                      </TooltipButton>
                       <button
                         onClick={() => editTask(task)}
                         disabled={isLoading}
@@ -945,9 +944,7 @@ function formatScheduledTaskModelLabel(task: ScheduleTask): string {
     isYorkLlmSelection(task.provider, undefined, task.model) ||
     task.provider === YORK_LLM_PROVIDER
   ) {
-    return task.model?.trim()
-      ? yorkLlmDisplayName(task.model)
-      : YORK_LLM_DISPLAY_NAME;
+    return task.model?.trim() ? yorkLlmDisplayName(task.model) : YORK_LLM_DISPLAY_NAME;
   }
   return task.model?.trim() || YORK_LLM_DISPLAY_NAME;
 }

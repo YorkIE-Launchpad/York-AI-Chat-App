@@ -1,6 +1,7 @@
 import { AudioLines, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DictationErrorKind, DictationStatus } from '../hooks/useDictation';
+import { IconTooltipButton } from './ui/Tooltip';
 
 interface DictationButtonProps {
   status: DictationStatus;
@@ -44,29 +45,28 @@ export function DictationButton({
   const { t } = useTranslation();
   const isRecording = status === 'recording';
   const isConnecting = status === 'connecting';
-  const title = titleForState(t, status, errorKind);
+  const label = titleForState(t, status, errorKind);
 
   return (
-    <button
+    <IconTooltipButton
       type="button"
       onClick={onToggle}
       disabled={disabled || isConnecting}
-      className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+      aria-pressed={isRecording}
+      tooltip={label}
+      className={`h-8 w-8 rounded-xl flex items-center justify-center transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
         isRecording
           ? 'text-accent bg-accent/10 hover:bg-accent/15'
           : status === 'error'
             ? 'text-error bg-error/10 hover:bg-error/15'
             : 'text-text-muted hover:text-text-primary hover:bg-surface-hover'
       }`}
-      title={title}
-      aria-label={title}
-      aria-pressed={isRecording}
     >
       {isConnecting ? (
         <Loader2 className="w-3.5 h-3.5 animate-spin" />
       ) : (
         <AudioLines className={`w-3.5 h-3.5 ${isRecording ? 'animate-pulse' : ''}`} />
       )}
-    </button>
+    </IconTooltipButton>
   );
 }

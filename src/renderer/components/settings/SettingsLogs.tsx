@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertCircle, CheckCircle, Loader2, Save, Globe, Trash2, Copy } from 'lucide-react';
 import { formatAppDateTime } from '../../utils/i18n-format';
 import { SettingsContentSection, SettingsSwitch } from './shared';
+import { TooltipButton } from '../ui/Tooltip';
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
 
@@ -228,20 +229,20 @@ export function SettingsLogs({ isActive }: { isActive: boolean }) {
           <div className="p-3 rounded-lg bg-background border border-border-subtle">
             <div className="text-xs text-text-muted mb-1">{t('logs.logsDirectory')}</div>
             <div className="flex items-start gap-2">
-              <button
+              <TooltipButton
                 className="font-mono text-xs text-text-secondary break-all text-left hover:text-accent hover:underline cursor-pointer bg-transparent border-none p-0"
                 onClick={() => window.electronAPI.logs.open()}
-                title={t('logs.openFolder')}
+                tooltip={t('logs.openFolder')}
               >
                 {logsDirectory}
-              </button>
-              <button
+              </TooltipButton>
+              <TooltipButton
                 className="shrink-0 p-1 rounded hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors"
                 onClick={() => navigator.clipboard.writeText(logsDirectory)}
-                title={t('common.copy')}
+                tooltip={t('common.copy')}
               >
                 <Copy className="w-3 h-3" />
-              </button>
+              </TooltipButton>
             </div>
           </div>
         </SettingsContentSection>

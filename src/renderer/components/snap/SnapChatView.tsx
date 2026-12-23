@@ -5,6 +5,7 @@ import { MessageMarkdown } from '../MessageMarkdown';
 import { DictationButton } from '../DictationButton';
 import { ModelSelector } from '../ModelSelector';
 import { SnapModelErrorCard } from './SnapModelErrorCard';
+import { IconTooltipButton, TooltipButton } from '../ui/Tooltip';
 import { useDictation } from '../../hooks/useDictation';
 import type { SnapChatState } from '../../hooks/useSnapChat';
 import type { ContentBlock, Message, PermissionResult } from '../../types';
@@ -163,18 +164,22 @@ export function SnapChatView({
   };
 
   const respondPermission = (result: PermissionResult) => {
-    if (!state.permission) return;
+    if (!state.permission || !sessionId) return;
     api?.send({
       type: 'permission.response',
-      payload: { toolUseId: state.permission.toolUseId, result },
+      payload: { toolUseId: state.permission.toolUseId, result, sessionId },
     });
   };
 
   const answerQuestion = (label: string) => {
-    if (!state.question) return;
+    if (!state.question || !sessionId) return;
     api?.send({
       type: 'question.response',
-      payload: { questionId: state.question.questionId, answer: JSON.stringify({ 0: [label] }) },
+      payload: {
+        questionId: state.question.questionId,
+        answer: JSON.stringify({ 0: [label] }),
+        sessionId,
+      },
     });
   };
 
@@ -264,11 +269,11 @@ export function SnapChatView({
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {(singleQuestion.options ?? []).map((option) => (
-                    <button
+                    <TooltipButton
                       key={option.label}
                       type="button"
                       onClick={() => answerQuestion(option.label)}
-                      title={option.description}
+                      tooltip={option.description ?? option.label}
                       className={`rounded-lg px-3 py-1.5 text-xs ${
                         option.recommended
                           ? 'bg-accent font-medium text-white'
@@ -276,7 +281,7 @@ export function SnapChatView({
                       }`}
                     >
                       {option.label}
-                    </button>
+                    </TooltipButton>
                   ))}
                 </div>
               </>
@@ -331,26 +336,24 @@ export function SnapChatView({
               onToggle={dictation.toggle}
             />
             {isRunning ? (
-              <button
+              <IconTooltipButton
                 type="button"
                 onClick={stop}
                 className="flex h-8 w-8 items-center justify-center rounded-xl border border-border text-text-secondary hover:text-text-primary"
-                title={t('snap.stop')}
-                aria-label={t('snap.stop')}
+                tooltip={t('snap.stop')}
               >
                 <Square className="h-3.5 w-3.5" />
-              </button>
+              </IconTooltipButton>
             ) : (
-              <button
+              <IconTooltipButton
                 type="button"
                 onClick={() => void send()}
                 disabled={!draft.trim() || !sessionId}
                 className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-white disabled:cursor-not-allowed disabled:opacity-40"
-                title={t('chat.sendMessage')}
-                aria-label={t('chat.sendMessage')}
+                tooltip={t('chat.sendMessage')}
               >
                 <ArrowUp className="h-3.5 w-3.5" />
-              </button>
+              </IconTooltipButton>
             )}
           </div>
         </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import type { GlobalNotice } from '../store';
+import { TooltipButton } from './ui/Tooltip';
 
 interface Props {
   notice: GlobalNotice | null;
@@ -48,15 +49,15 @@ export function GlobalNoticeToast({ notice, onDismiss, onAction }: Props) {
       >
         <div className="flex items-start gap-3 px-4 py-3">
           <div className={`flex-1 text-sm leading-relaxed ${tone.text}`}>{message}</div>
-          <button
+          <TooltipButton
             type="button"
             onClick={onDismiss}
             className="text-text-muted hover:text-text-primary transition-colors"
-            title={t('common.close')}
+            tooltip={t('common.close')}
             aria-label={t('common.close')}
           >
             <X className="h-4 w-4" />
-          </button>
+          </TooltipButton>
         </div>
         {noticeAction && actionLabel && (
           <div className="px-4 pb-3">

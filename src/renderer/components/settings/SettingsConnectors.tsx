@@ -41,6 +41,7 @@ import {
   normalizeMcpStatusList,
   normalizeMcpToolList,
 } from '../../../shared/mcp-config';
+import { Tooltip, TooltipButton } from '../ui/Tooltip';
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
 
@@ -851,17 +852,17 @@ export function SettingsConnectors({ isActive }: { isActive: boolean }) {
             <h3 className="text-sm font-medium text-text-primary">
               {t('mcp.configure')} {configuringPreset.preset.name}
             </h3>
-            <button
+            <TooltipButton
               onClick={() => {
                 setConfiguringPreset(null);
                 setPresetEnvValues({});
               }}
               className="text-text-muted hover:text-text-primary"
-              title={t('common.close')}
+              tooltip={t('common.close')}
               aria-label={t('common.close')}
             >
               <X className="w-4 h-4" />
-            </button>
+            </TooltipButton>
           </div>
           <p className="text-xs text-text-muted">
             This connector requires configuration before it can be added.
@@ -1088,27 +1089,30 @@ function ServerCard({
                 {formatMcpTypeLabel(server.type)}
               </span>
             </div>
-            <label
-              className={`mb-2 inline-flex items-center gap-2 text-xs ${
-                writeToggleDisabled
-                  ? 'cursor-not-allowed text-text-muted'
-                  : 'cursor-pointer text-text-secondary'
-              }`}
-              title={
+            <Tooltip
+              label={
                 !globalWriteAccessEnabled
                   ? t('mcp.serverWriteOverriddenByGlobal')
                   : t('mcp.serverWriteAccessDesc')
               }
             >
-              <input
-                type="checkbox"
-                checked={serverWritesEnabled}
-                onChange={onToggleWriteEnabled}
-                disabled={writeToggleDisabled}
-                className="h-3.5 w-3.5 shrink-0 rounded border-border accent-accent disabled:opacity-50"
-              />
-              <span>{t('mcp.allowWrites')}</span>
-            </label>
+              <label
+                className={`mb-2 inline-flex items-center gap-2 text-xs ${
+                  writeToggleDisabled
+                    ? 'cursor-not-allowed text-text-muted'
+                    : 'cursor-pointer text-text-secondary'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={serverWritesEnabled}
+                  onChange={onToggleWriteEnabled}
+                  disabled={writeToggleDisabled}
+                  className="h-3.5 w-3.5 shrink-0 rounded border-border accent-accent disabled:opacity-50"
+                />
+                <span>{t('mcp.allowWrites')}</span>
+              </label>
+            </Tooltip>
             <div className="text-sm text-text-muted space-y-1 min-w-0">
               {server.type === 'stdio' && (
                 <div
@@ -1184,26 +1188,24 @@ function ServerCard({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <div
-              className="flex items-center gap-1.5 shrink-0"
-              title={statusLabel}
-              aria-label={statusLabel}
-            >
-              <div className={`w-2 h-2 rounded-full shrink-0 ${statusDotClass}`} />
-              <span className={`text-xs font-medium ${statusTextClass}`}>{statusLabel}</span>
-            </div>
+            <Tooltip label={statusLabel}>
+              <div className="flex items-center gap-1.5 shrink-0" aria-label={statusLabel}>
+                <div className={`w-2 h-2 rounded-full shrink-0 ${statusDotClass}`} />
+                <span className={`text-xs font-medium ${statusTextClass}`}>{statusLabel}</span>
+              </div>
+            </Tooltip>
             {showReconnect && (
-              <button
+              <TooltipButton
                 onClick={onReconnect}
                 disabled={isLoading}
                 className="p-2 rounded-lg bg-surface-muted text-text-secondary hover:bg-surface-active transition-colors"
-                title={reconnectLabel || t('mcp.reconnect')}
+                tooltip={reconnectLabel || t('mcp.reconnect')}
                 aria-label={reconnectLabel || t('mcp.reconnect')}
               >
                 <RefreshCw className="w-4 h-4" />
-              </button>
+              </TooltipButton>
             )}
-            <button
+            <TooltipButton
               onClick={onToggleEnabled}
               disabled={isLoading}
               className={`p-2 rounded-lg transition-colors ${
@@ -1211,31 +1213,31 @@ function ServerCard({
                   ? 'bg-success/10 text-success hover:bg-success/20'
                   : 'bg-surface-muted text-text-muted hover:bg-surface-active'
               }`}
-              title={
+              tooltip={
                 server.enabled ? t('common.disable') || 'Disable' : t('common.enable') || 'Enable'
               }
             >
               {server.enabled ? <Power className="w-4 h-4" /> : <PowerOff className="w-4 h-4" />}
-            </button>
+            </TooltipButton>
             {canEdit && (
-              <button
+              <TooltipButton
                 onClick={onEdit}
                 disabled={isLoading}
                 className="p-2 rounded-lg bg-surface-muted text-text-secondary hover:bg-surface-active transition-colors"
-                title={t('common.edit')}
+                tooltip={t('common.edit')}
               >
                 <Edit3 className="w-4 h-4" />
-              </button>
+              </TooltipButton>
             )}
             {canDelete && (
-              <button
+              <TooltipButton
                 onClick={onDelete}
                 disabled={isLoading}
                 className="p-2 rounded-lg bg-error/10 text-error hover:bg-error/20 transition-colors"
-                title={t('common.delete')}
+                tooltip={t('common.delete')}
               >
                 <Trash2 className="w-4 h-4" />
-              </button>
+              </TooltipButton>
             )}
           </div>
         </div>
@@ -1460,14 +1462,14 @@ function ServerForm({
                       placeholder={`${t('mcp.envValuePlaceholder')}: ${key}`}
                       className="flex-1 px-3 py-1.5 rounded bg-background border border-border text-text-primary text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/30"
                     />
-                    <button
+                    <TooltipButton
                       type="button"
                       onClick={() => handleRemoveEnvVar(key)}
                       className="p-1.5 rounded hover:bg-error/10 text-text-muted hover:text-error transition-colors"
-                      title={t('mcp.removeVar')}
+                      tooltip={t('mcp.removeVar')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    </TooltipButton>
                   </div>
                 ))}
                 {Object.keys(envVars).length === 0 && !isAddingEnvVar && (

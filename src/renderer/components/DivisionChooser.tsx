@@ -22,6 +22,7 @@ import {
   resolveRecentProjects,
   readRecentProjects,
 } from '../utils/recent-projects';
+import { TooltipButton } from './ui/Tooltip';
 
 /**
  * Full chooser shown on Welcome when no active division is selected.
@@ -408,16 +409,16 @@ function CatalogRefreshButton({
   className?: string;
 }) {
   return (
-    <button
+    <TooltipButton
       type="button"
       onClick={onClick}
       disabled={busy}
-      title={label}
+      tooltip={label}
       aria-label={label}
       className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-text-muted hover:bg-bg-tertiary hover:text-text-primary disabled:opacity-60 ${className}`}
     >
       <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
-    </button>
+    </TooltipButton>
   );
 }
 

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Download } from 'lucide-react';
 import type { ManualUpdateDownloadResult } from '../../shared/updater-types';
+import { TooltipButton } from './ui/Tooltip';
 
 interface ManualInstallerDownloadProps {
   downloading: boolean;
@@ -26,11 +27,11 @@ export function ManualInstallerDownload({
 
   return (
     <div className={`space-y-1.5 ${className}`}>
-      <button
+      <TooltipButton
         type="button"
         onClick={onDownload}
         disabled={downloading}
-        title={t('general.downloadInstaller')}
+        tooltip={t('general.downloadInstaller')}
         className={`inline-flex items-center justify-center gap-2 rounded-lg border border-border text-text-primary hover:bg-surface-hover disabled:opacity-50 transition-colors ${
           compact ? 'w-full px-3 py-2 text-xs' : 'px-3.5 py-2 text-sm'
         }`}
@@ -39,7 +40,7 @@ export function ManualInstallerDownload({
         {result?.success && result.version
           ? t('general.downloadInstallerVersion', { version: result.version })
           : t('general.downloadInstaller')}
-      </button>
+      </TooltipButton>
 
       {result?.success ? (
         <ol className={`${textSize} text-text-secondary list-decimal pl-4 space-y-0.5`}>

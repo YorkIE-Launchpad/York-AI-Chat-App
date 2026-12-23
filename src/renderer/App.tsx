@@ -2,22 +2,20 @@ import { Suspense, lazy, useEffect, useRef, useCallback, useState } from 'react'
 import { useAppStore } from './store';
 import {
   useActiveSessionId,
-  useSettings,
-  useSystemDarkMode,
   useSettingsState,
   useLayoutState,
   useGlobalNotice,
   useSandboxSetupState,
   useSandboxSyncStatus,
-  usePendingDialogs,
 } from './store/selectors';
 import { useIPC } from './hooks/useIPC';
+import { useDocumentTheme } from './hooks/useDocumentTheme';
+import { useClaimInteractiveOwnerOnFocus } from './hooks/useClaimInteractiveOwnerOnFocus';
 import { useModelCycleShortcut } from './hooks/useModelCycleShortcut';
 import { useWindowSize } from './hooks/useWindowSize';
 import { Sidebar } from './components/Sidebar';
 import { WelcomeView } from './components/WelcomeView';
-import { PermissionDialog } from './components/PermissionDialog';
-import { SudoPasswordDialog } from './components/SudoPasswordDialog';
+import { ChatSessionDialogs } from './components/ChatSessionDialogs';
 import { Titlebar } from './components/Titlebar';
 import { SandboxSetupDialog } from './components/SandboxSetupDialog';
 import { SandboxSyncToast } from './components/SandboxSyncToast';
@@ -111,10 +109,10 @@ function App() {
 }
 
 function AuthenticatedApp() {
+  useDocumentTheme();
+  useClaimInteractiveOwnerOnFocus({ owner: 'main' });
   // --- Store state via selectors (each subscription is minimally scoped) ---
   const activeSessionId = useActiveSessionId();
-  const settings = useSettings();
-  const systemDarkMode = useSystemDarkMode();
   const { showSettings, showMatter, showWorkflows, showLoops, showBrainstorm } = useSettingsState();
   const showFeaturePage =
     showSettings || showMatter || showWorkflows || showLoops || showBrainstorm;
@@ -150,7 +148,6 @@ function AuthenticatedApp() {
   const { progress: sandboxSetupProgress, isComplete: isSandboxSetupComplete } =
     useSandboxSetupState();
   const sandboxSyncStatus = useSandboxSyncStatus();
-  const { pendingPermission, pendingSudoPassword } = usePendingDialogs();
 
   // Actions are still pulled directly from the store
   const clearGlobalNotice = useAppStore((s) => s.clearGlobalNotice);
@@ -340,19 +337,6 @@ function AuthenticatedApp() {
     };
   }, [isElectron, setGlobalNotice, setSettingsTab, setShowSettings]);
 
-  // Apply theme to document root (class + color-scheme for native form controls)
-  useEffect(() => {
-    const effectiveTheme =
-      settings.theme === 'system' ? (systemDarkMode ? 'dark' : 'light') : settings.theme;
-
-    if (effectiveTheme === 'light') {
-      document.documentElement.classList.add('light');
-    } else {
-      document.documentElement.classList.remove('light');
-    }
-    document.documentElement.style.colorScheme = effectiveTheme;
-  }, [settings.theme, systemDarkMode]);
-
   // Auto-collapse panels based on window width (keep open while HTML preview is active)
   useEffect(() => {
     if (activeHtmlPreview) {
@@ -536,13 +520,7 @@ function AuthenticatedApp() {
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
 
-      {/* Permission Dialog — above Ask popup */}
-      {pendingPermission && (
-        <PermissionDialog key={pendingPermission.toolUseId} permission={pendingPermission} />
-      )}
-
-      {/* Sudo Password Dialog */}
-      {pendingSudoPassword && <SudoPasswordDialog request={pendingSudoPassword} />}
+      <ChatSessionDialogs />
 
       {/* Sandbox Setup Dialog */}
       {showSandboxSetup && (

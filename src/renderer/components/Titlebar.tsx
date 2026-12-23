@@ -15,6 +15,7 @@ import { useAppStore } from '../store';
 import { ToolsHealthPill } from './health/ToolsHealthPill';
 import { MOD, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { goBack, goForward, useNavHistory } from '../hooks/useNavigationHistory';
+import { TooltipButton } from './ui/Tooltip';
 
 const isMac = typeof window !== 'undefined' && window.electronAPI?.platform === 'darwin';
 
@@ -105,16 +106,17 @@ export function Titlebar() {
 
   const recordingControls = recording ? (
     <div className="titlebar-no-drag flex items-center gap-2">
-      <button
+      <TooltipButton
         type="button"
         onClick={openMeetingsSettings}
         className="inline-flex items-center gap-1.5 rounded-md bg-red-600/15 px-2 py-1 text-[11px] font-medium text-red-600 hover:bg-red-600/25"
-        title={t('meetings.openFromIndicator')}
+        tooltipSide="bottom"
+        tooltip={t('meetings.openFromIndicator')}
       >
         <Mic className="h-3 w-3 animate-pulse" />
         {t('meetings.recording')}
-      </button>
-      <button
+      </TooltipButton>
+      <TooltipButton
         type="button"
         onClick={() => void handleToggleLiveAssist()}
         className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
@@ -122,11 +124,12 @@ export function Titlebar() {
             ? 'bg-accent/15 text-accent hover:bg-accent/25'
             : 'bg-surface-hover text-text-secondary hover:bg-surface'
         }`}
-        title={t('meetings.liveAssistForMeetingHint')}
+        tooltipSide="bottom"
+        tooltip={t('meetings.liveAssistForMeetingHint')}
       >
         <Sparkles className="h-3 w-3" />
         {t('meetings.liveAssistShort')}
-      </button>
+      </TooltipButton>
       {liveAssistEnabled && liveAssistSessionId ? (
         <button
           type="button"
@@ -141,26 +144,28 @@ export function Titlebar() {
 
   const historyControls = (
     <div className="titlebar-no-drag flex shrink-0 items-center">
-      <button
+      <TooltipButton
         type="button"
         onClick={goBack}
         disabled={!canGoBack}
         className="flex h-7 w-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary disabled:pointer-events-none disabled:opacity-35"
-        title={`${t('nav.back')} (${MOD}[)`}
+        tooltipSide="bottom"
+        tooltip={`${t('nav.back')} (${MOD}[)`}
         aria-label={t('nav.back')}
       >
         <ChevronLeft className="h-4 w-4" />
-      </button>
-      <button
+      </TooltipButton>
+      <TooltipButton
         type="button"
         onClick={goForward}
         disabled={!canGoForward}
         className="flex h-7 w-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary disabled:pointer-events-none disabled:opacity-35"
-        title={`${t('nav.forward')} (${MOD}])`}
+        tooltipSide="bottom"
+        tooltip={`${t('nav.forward')} (${MOD}])`}
         aria-label={t('nav.forward')}
       >
         <ChevronRight className="h-4 w-4" />
-      </button>
+      </TooltipButton>
     </div>
   );
 
@@ -196,31 +201,34 @@ export function Titlebar() {
         <ToolsHealthPill />
         {!isMac && (
           <div className="flex items-center titlebar-no-drag h-full">
-            <button
+            <TooltipButton
               onClick={handleMinimize}
               className="w-12 h-full flex items-center justify-center hover:bg-surface transition-colors"
-              title={t('window.minimize')}
+              tooltipSide="bottom"
+              tooltip={t('window.minimize')}
             >
               <Minus className="w-4 h-4 text-text-secondary" />
-            </button>
-            <button
+            </TooltipButton>
+            <TooltipButton
               onClick={handleMaximize}
               className="w-12 h-full flex items-center justify-center hover:bg-surface transition-colors"
-              title={isMaximized ? t('window.restore') : t('window.maximize')}
+              tooltipSide="bottom"
+              tooltip={isMaximized ? t('window.restore') : t('window.maximize')}
             >
               {isMaximized ? (
                 <Copy className="w-3.5 h-3.5 text-text-secondary" />
               ) : (
                 <Square className="w-3.5 h-3.5 text-text-secondary" />
               )}
-            </button>
-            <button
+            </TooltipButton>
+            <TooltipButton
               onClick={handleClose}
               className="w-12 h-full flex items-center justify-center hover:bg-red-500 transition-colors group"
-              title={t('window.close')}
+              tooltipSide="bottom"
+              tooltip={t('window.close')}
             >
               <X className="w-4 h-4 text-text-secondary group-hover:text-white" />
-            </button>
+            </TooltipButton>
           </div>
         )}
       </div>

@@ -26,6 +26,7 @@ import {
   useYorkLlmModels,
   yorkLlmDisplayName,
 } from '../../hooks/useYorkLlmModels';
+import { TooltipButton } from '../ui/Tooltip';
 
 const fieldClass = 'w-full px-3 py-2 rounded-lg bg-background border border-border text-sm';
 
@@ -297,10 +298,10 @@ export function SettingsSubagents() {
               ))}
             </select>
           </label>
-          <button
+          <TooltipButton
             type="button"
             aria-label={t('subagentSettings.add')}
-            title={t('subagentSettings.add')}
+            tooltip={t('subagentSettings.add')}
             className="p-2 rounded-lg hover:bg-surface-hover"
             onClick={() => {
               let number = draft.presets.length + 1;
@@ -316,12 +317,12 @@ export function SettingsSubagents() {
             }}
           >
             <Plus className="w-4 h-4" />
-          </button>
-          <button
+          </TooltipButton>
+          <TooltipButton
             type="button"
             disabled={!preset}
             aria-label={t('subagentSettings.remove')}
-            title={t('subagentSettings.remove')}
+            tooltip={t('subagentSettings.remove')}
             className="p-2 rounded-lg hover:bg-error/10 text-error disabled:opacity-50"
             onClick={() => {
               setDraft({
@@ -333,7 +334,7 @@ export function SettingsSubagents() {
             }}
           >
             <Trash2 className="w-4 h-4" />
-          </button>
+          </TooltipButton>
         </div>
         {hiddenMissingInstructions.length > 0 && (
           <p role="alert" className="text-sm text-error break-words">

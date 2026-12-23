@@ -8,6 +8,7 @@ import {
   PERMISSION_AUTO_APPROVE_MS,
   truncatePermissionInputPreview,
 } from '../../shared/permission-policy';
+import { TooltipButton } from './ui/Tooltip';
 
 interface PermissionDialogProps {
   permission: PermissionRequest;
@@ -203,10 +204,15 @@ export function PermissionDialog({ permission }: PermissionDialogProps) {
   };
 
   const approve = (result: 'allow' | 'allow_always') => {
-    respondToPermission(permission.toolUseId, result, isDraft ? buildEditedInput() : undefined);
+    respondToPermission(
+      permission.sessionId,
+      permission.toolUseId,
+      result,
+      isDraft ? buildEditedInput() : undefined
+    );
   };
 
-  const deny = () => respondToPermission(permission.toolUseId, 'deny');
+  const deny = () => respondToPermission(permission.sessionId, permission.toolUseId, 'deny');
 
   const editedCount = draft.fields.filter((f) => {
     const next = edits[fieldKey(f.path)];
@@ -257,15 +263,15 @@ export function PermissionDialog({ permission }: PermissionDialogProps) {
                 </p>
               ) : null}
             </div>
-            <button
+            <TooltipButton
               type="button"
               onClick={deny}
               className="flex h-7 w-7 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-primary"
               aria-label={t('permission.draft.dontSend')}
-              title={t('permission.draft.dontSend')}
+              tooltip={t('permission.draft.dontSend')}
             >
               <X className="h-4 w-4" />
-            </button>
+            </TooltipButton>
           </div>
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
@@ -344,26 +350,26 @@ export function PermissionDialog({ permission }: PermissionDialogProps) {
                 ? t('permission.draft.edited', { count: editedCount })
                 : t('permission.draft.nothingSent')}
             </p>
-            <button
+            <TooltipButton
               type="button"
               onClick={() => approve('allow_always')}
               className="btn btn-ghost btn-sm"
-              title={t('permission.alwaysAllow')}
+              tooltip={t('permission.alwaysAllow')}
             >
               {t('permission.draft.alwaysSend')}
-            </button>
+            </TooltipButton>
             <button type="button" onClick={deny} className="btn btn-secondary btn-sm">
               {t('permission.draft.dontSend')}
             </button>
-            <button
+            <TooltipButton
               type="button"
               onClick={() => approve('allow')}
               className="btn btn-primary btn-sm"
-              title={t('permission.draft.sendHint')}
+              tooltip={t('permission.draft.sendHint')}
             >
               <Send className="h-3.5 w-3.5" />
               {t('permission.draft.send')}
-            </button>
+            </TooltipButton>
           </div>
         </div>
       </div>

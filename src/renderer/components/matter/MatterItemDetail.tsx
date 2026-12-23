@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { MEETING_PREP_MARKER, type MatterItem } from '../../../shared/matter';
 import { formatDueRelative, isDueUrgent } from '../../../shared/matter-time';
 import { MessageMarkdown } from '../MessageMarkdown';
+import { TooltipButton } from '../ui/Tooltip';
 
 const SEVERITY_CLASS: Record<string, string> = {
   critical: 'text-red-400 border-red-400/30 bg-red-400/10',
@@ -74,15 +75,15 @@ export function MatterItemDetail({
             {item.title}
           </h2>
         </div>
-        <button
+        <TooltipButton
           type="button"
           onClick={onClose}
           className="h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-hover"
-          title={t('common.close')}
+          tooltip={t('common.close')}
           aria-label={t('common.close')}
         >
           <X className="w-4 h-4" />
-        </button>
+        </TooltipButton>
       </div>
 
       <div className="px-4 py-3 space-y-3 max-h-[min(480px,50vh)] overflow-y-auto">
@@ -95,15 +96,15 @@ export function MatterItemDetail({
           <MetaChip label={item.category} />
           {item.projectName ? <MetaChip label={item.projectName} plain /> : null}
           {hasSourceUrl ? (
-            <button
+            <TooltipButton
               type="button"
               onClick={onOpen}
               className="rounded-md border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent hover:bg-accent/20 inline-flex items-center gap-1"
-              title={item.sourceRef.url || t('matter.action.openHint')}
+              tooltip={item.sourceRef.url || t('matter.action.openHint')}
             >
               {item.source}
               <ExternalLink className="w-2.5 h-2.5" />
-            </button>
+            </TooltipButton>
           ) : (
             <MetaChip label={item.source} />
           )}
@@ -138,15 +139,15 @@ export function MatterItemDetail({
             {t('matter.detailSource')}
           </p>
           {hasSourceUrl ? (
-            <button
+            <TooltipButton
               type="button"
               onClick={onOpen}
               className="inline-flex items-center gap-1.5 text-[13px] font-medium text-accent hover:underline text-left"
-              title={item.sourceRef.url || undefined}
+              tooltip={item.sourceRef.url ?? t('matter.action.openHint')}
             >
               <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               <span className="break-all">{sourceLabel}</span>
-            </button>
+            </TooltipButton>
           ) : (
             <p className="text-[12px] text-text-primary">{sourceLabel}</p>
           )}

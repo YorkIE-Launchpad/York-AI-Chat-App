@@ -9,6 +9,7 @@ import {
 import { useAppStore } from '../../store';
 import { refreshWorkspaceBudgets } from '../../hooks/useWorkspaceBudgetCheck';
 import { BudgetUsageTrack, formatNextMonthRenewal, toneStatusKey } from '../HubBudgetMeter';
+import { TooltipButton } from '../ui/Tooltip';
 
 function toneTextClass(tone: BudgetMeterTone): string {
   if (tone === 'over') return 'text-error';
@@ -37,16 +38,16 @@ function UsageHeader({ refreshing, onRefresh }: { refreshing: boolean; onRefresh
   return (
     <div className="flex items-center justify-between gap-2">
       <h4 className="text-sm font-medium text-text-primary">{t('workspace.budget.title')}</h4>
-      <button
+      <TooltipButton
         type="button"
         onClick={onRefresh}
         disabled={refreshing}
-        title={t('workspace.budget.refresh')}
+        tooltip={t('workspace.budget.refresh')}
         aria-label={t('workspace.budget.refresh')}
         className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border text-text-secondary hover:border-accent/50 hover:text-text-primary disabled:opacity-50"
       >
         <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-      </button>
+      </TooltipButton>
     </div>
   );
 }

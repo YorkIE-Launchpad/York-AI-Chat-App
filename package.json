@@ -84,6 +84,7 @@
     "@mariozechner/pi-coding-agent": "^0.60.0",
     "@modelcontextprotocol/client": "^2.0.0",
     "@modelcontextprotocol/server": "^2.0.0",
+    "@radix-ui/react-tooltip": "1.5.1",
     "@slack/bolt": "4.7.0",
     "@slack/web-api": "7.15.1",
     "@toon-format/toon": "4.0.0",

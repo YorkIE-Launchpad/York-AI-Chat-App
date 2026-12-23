@@ -22,6 +22,7 @@ import type { Loop, LoopOwner } from '../../../shared/loops';
 import { loopDueBucket } from '../../../shared/loops';
 import { MessageMarkdown } from '../MessageMarkdown';
 import { LoopDuePicker } from './LoopDuePicker';
+import { Tooltip, TooltipButton } from '../ui/Tooltip';
 
 interface LoopRowProps {
   loop: Loop;
@@ -130,7 +131,7 @@ export function LoopRow({
 
   return (
     <div className="group flex items-start gap-2.5 rounded-[10px] border border-transparent px-3 py-2.5 transition-colors hover:border-border-subtle hover:bg-surface">
-      <button
+      <TooltipButton
         type="button"
         onClick={() => (open ? onClose(loop.id) : onReopen(loop.id))}
         className={`mt-0.5 h-4 w-4 shrink-0 rounded-full border flex items-center justify-center transition-colors ${
@@ -138,11 +139,11 @@ export function LoopRow({
             ? 'border-text-muted hover:border-accent hover:bg-accent/10'
             : 'border-accent bg-accent text-white'
         }`}
-        title={open ? t('loops.close') : t('loops.reopen')}
+        tooltip={open ? t('loops.close') : t('loops.reopen')}
         aria-label={open ? t('loops.close') : t('loops.reopen')}
       >
         {open ? null : <Check className="w-3 h-3" />}
-      </button>
+      </TooltipButton>
 
       <div className="min-w-0 flex-1">
         {editing ? (
@@ -192,18 +193,19 @@ export function LoopRow({
             className="mt-1 w-full resize-y rounded-md border border-accent/50 bg-transparent px-2 py-1.5 text-[12px] leading-relaxed text-text-primary outline-none placeholder:text-text-muted"
           />
         ) : loop.notes ? (
-          <div
-            role={open ? 'button' : undefined}
-            tabIndex={open ? 0 : undefined}
-            onClick={startEditingNotes}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && e.target === e.currentTarget) startEditingNotes();
-            }}
-            title={open ? t('loops.editNotesHint') : undefined}
-            className={`mt-0.5 text-[12px] leading-relaxed ${open ? 'cursor-text' : ''}`}
-          >
-            <MessageMarkdown normalizedText={loop.notes} tone="thinking" />
-          </div>
+          <Tooltip label={t('loops.editNotesHint')} disabled={!open}>
+            <div
+              role={open ? 'button' : undefined}
+              tabIndex={open ? 0 : undefined}
+              onClick={startEditingNotes}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && e.target === e.currentTarget) startEditingNotes();
+              }}
+              className={`mt-0.5 text-[12px] leading-relaxed ${open ? 'cursor-text' : ''}`}
+            >
+              <MessageMarkdown normalizedText={loop.notes} tone="thinking" />
+            </div>
+          </Tooltip>
         ) : null}
 
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
@@ -239,12 +241,11 @@ export function LoopRow({
             />
           ) : null}
           {loop.projectName ? (
-            <span
-              title={t('loops.project')}
-              className="inline-flex items-center rounded-md border border-border-subtle px-1.5 py-0.5 font-medium text-text-secondary"
-            >
-              {loop.projectName}
-            </span>
+            <Tooltip label={t('loops.project')}>
+              <span className="inline-flex items-center rounded-md border border-border-subtle px-1.5 py-0.5 font-medium text-text-secondary">
+                {loop.projectName}
+              </span>
+            </Tooltip>
           ) : null}
           {loop.counterpart ? (
             <span className="inline-flex items-center gap-1 rounded-md border border-border-subtle px-1.5 py-0.5 text-text-muted">
@@ -253,18 +254,18 @@ export function LoopRow({
             </span>
           ) : null}
           {hasSource ? (
-            <button
+            <TooltipButton
               type="button"
               onClick={() => onOpenSource(loop)}
               className="inline-flex items-center gap-1 rounded-md border border-border-subtle px-1.5 py-0.5 text-text-muted hover:text-accent hover:border-accent/40 max-w-[220px]"
-              title={t('loops.openSource')}
+              tooltip={t('loops.openSource')}
             >
               {sourceIcon}
               <span className="truncate">
                 {loop.sourceRef.label ||
                   (loop.origin === 'meeting' ? t('loops.originMeeting') : t('loops.originMatter'))}
               </span>
-            </button>
+            </TooltipButton>
           ) : null}
           {loop.status === 'dropped' ? (
             <span className="text-text-muted opacity-70">{t('loops.dismissed')}</span>
@@ -286,37 +287,37 @@ export function LoopRow({
             </button>
           ) : null}
           {open && loop.owner === 'me' ? (
-            <button
+            <TooltipButton
               type="button"
               onClick={() => onSetOwner(loop.id, 'other')}
               className="inline-flex items-center gap-1 rounded-md border border-border-subtle px-1.5 py-0.5 text-text-muted hover:border-accent/40 hover:text-accent"
-              title={t('loops.moveToWaitingHint')}
+              tooltip={t('loops.moveToWaitingHint')}
             >
               <Hourglass className="w-3 h-3" />
               {t('loops.moveToWaiting')}
-            </button>
+            </TooltipButton>
           ) : null}
           {open && loop.owner === 'other' ? (
-            <button
+            <TooltipButton
               type="button"
               onClick={() => onSetOwner(loop.id, 'me')}
               className="inline-flex items-center gap-1 rounded-md border border-border-subtle px-1.5 py-0.5 text-text-muted hover:border-accent/40 hover:text-accent"
-              title={t('loops.moveToMineHint')}
+              tooltip={t('loops.moveToMineHint')}
             >
               <UserRound className="w-3 h-3" />
               {t('loops.moveToMine')}
-            </button>
+            </TooltipButton>
           ) : null}
           {open ? (
-            <button
+            <TooltipButton
               type="button"
               onClick={() => onIgnore(loop.id)}
               className="inline-flex items-center gap-1 rounded-md border border-border-subtle px-1.5 py-0.5 text-text-muted hover:border-accent/40 hover:text-text-primary"
-              title={t('loops.ignoreHint')}
+              tooltip={t('loops.ignoreHint')}
             >
               <EyeOff className="w-3 h-3" />
               {t('loops.ignore')}
-            </button>
+            </TooltipButton>
           ) : null}
           {researching ? (
             <span className="inline-flex items-center gap-1 text-accent">
@@ -324,15 +325,15 @@ export function LoopRow({
               {t('loops.researching')}
             </span>
           ) : open ? (
-            <button
+            <TooltipButton
               type="button"
               onClick={() => onResearch(loop.id)}
               className="inline-flex items-center gap-1 rounded-md border border-accent/30 bg-accent/10 px-1.5 py-0.5 text-accent hover:bg-accent/20"
-              title={t('loops.generateHint')}
+              tooltip={t('loops.generateHint')}
             >
               <Sparkles className="w-3 h-3" />
               {hasNote || researchedEmpty ? t('loops.regenerate') : t('loops.generate')}
-            </button>
+            </TooltipButton>
           ) : null}
         </div>
 
@@ -399,25 +400,25 @@ export function LoopRow({
       </div>
 
       {open ? (
-        <button
+        <TooltipButton
           type="button"
           onClick={() => onDrop(loop.id)}
           className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-medium text-text-muted hover:bg-surface-hover hover:text-text-primary"
-          title={t('loops.dismissHint')}
+          tooltip={t('loops.dismissHint')}
         >
           <X className="w-3.5 h-3.5" />
           {t('loops.dismiss')}
-        </button>
+        </TooltipButton>
       ) : (
-        <button
+        <TooltipButton
           type="button"
           onClick={() => onReopen(loop.id)}
           className="mt-0.5 rounded-md p-1 text-text-muted opacity-0 group-hover:opacity-100 hover:bg-surface-hover hover:text-text-primary transition-opacity"
-          title={t('loops.reopen')}
+          tooltip={t('loops.reopen')}
           aria-label={t('loops.reopen')}
         >
           <RotateCcw className="w-3.5 h-3.5" />
-        </button>
+        </TooltipButton>
       )}
     </div>
   );

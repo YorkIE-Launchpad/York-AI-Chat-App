@@ -3,6 +3,7 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy, FileText, RotateCcw, Send } from 'lucide-react';
 import { useIPC } from '../../hooks/useIPC';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface DraftBlockProps {
   raw: string;
@@ -118,15 +119,15 @@ export const DraftBlock = memo(function DraftBlock({
         <FileText className="h-3.5 w-3.5 shrink-0 text-text-muted" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{heading}</span>
         {dirty ? (
-          <button
+          <TooltipButton
             type="button"
             onClick={reset}
             className="btn btn-ghost btn-sm"
-            title={t('chat.draft.reset')}
+            tooltip={t('chat.draft.reset')}
           >
             <RotateCcw className="h-3.5 w-3.5" />
             {t('chat.draft.reset')}
-          </button>
+          </TooltipButton>
         ) : null}
         <button
           type="button"
@@ -141,12 +142,12 @@ export const DraftBlock = memo(function DraftBlock({
           {copied ? t('common.copied') : t('chat.draft.copy')}
         </button>
         {sessionId ? (
-          <button
+          <TooltipButton
             type="button"
             onClick={handleSend}
             disabled={isStreaming || sent || !body.trim()}
             className="btn btn-primary btn-sm"
-            title={t('chat.draft.sendHint')}
+            tooltip={t('chat.draft.sendHint')}
           >
             {sent ? <Check className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
             {sent
@@ -154,7 +155,7 @@ export const DraftBlock = memo(function DraftBlock({
               : via
                 ? t('chat.draft.sendVia', { via })
                 : t('chat.draft.send')}
-          </button>
+          </TooltipButton>
         ) : null}
       </div>
       <div className="space-y-2 p-3">

@@ -27,6 +27,7 @@ import { getArtifactLabel } from '../utils/artifact-steps';
 import { findHtmlPreviewCandidates } from '../utils/html-preview';
 import type { TraceStep } from '../types';
 import { MessageMarkdown } from './MessageMarkdown';
+import { IconTooltipButton, TooltipButton } from './ui/Tooltip';
 
 const EMPTY_STEPS: TraceStep[] = [];
 const MIN_PREVIEW_WIDTH = 280;
@@ -649,64 +650,58 @@ export function HtmlPreviewPanel() {
           )}
         </div>
         {activeHtmlPreview.shared && sharedCanEdit && (
-          <button
+          <IconTooltipButton
             type="button"
             onClick={handleRestoreFromCloud}
             disabled={restoring || docLockedByOther}
             className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors disabled:opacity-50"
-            title={t('context.htmlPreviewRestoreFromCloud')}
-            aria-label={t('context.htmlPreviewRestoreFromCloud')}
+            tooltip={t('context.htmlPreviewRestoreFromCloud')}
           >
             <CloudDownload className={`w-3.5 h-3.5 ${restoring ? 'animate-pulse' : ''}`} />
-          </button>
+          </IconTooltipButton>
         )}
         {(!activeHtmlPreview.shared || sharedCanEdit) && (
-          <button
+          <IconTooltipButton
             type="button"
             onClick={handleShare}
             className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors"
-            title={t('context.htmlPreviewShare')}
-            aria-label={t('context.htmlPreviewShare')}
+            tooltip={t('context.htmlPreviewShare')}
           >
             <Share2 className="w-3.5 h-3.5" />
-          </button>
+          </IconTooltipButton>
         )}
-        <button
+        <IconTooltipButton
           type="button"
           onClick={handleRefresh}
           className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors"
-          title={t('context.htmlPreviewRefresh')}
-          aria-label={t('context.htmlPreviewRefresh')}
+          tooltip={t('context.htmlPreviewRefresh')}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-        </button>
-        <button
+        </IconTooltipButton>
+        <IconTooltipButton
           type="button"
           onClick={() => void handleReveal()}
           className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors"
-          title={t('context.htmlPreviewReveal')}
-          aria-label={t('context.htmlPreviewReveal')}
+          tooltip={t('context.htmlPreviewReveal')}
         >
           <FolderOpen className="w-3.5 h-3.5" />
-        </button>
-        <button
+        </IconTooltipButton>
+        <IconTooltipButton
           type="button"
           onClick={() => void handleOpenExternal()}
           className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors"
-          title={t('context.htmlPreviewOpenExternal')}
-          aria-label={t('context.htmlPreviewOpenExternal')}
+          tooltip={t('context.htmlPreviewOpenExternal')}
         >
           <ExternalLink className="w-3.5 h-3.5" />
-        </button>
-        <button
+        </IconTooltipButton>
+        <IconTooltipButton
           type="button"
           onClick={closeHtmlPreview}
           className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors"
-          title={t('context.htmlPreviewClose')}
-          aria-label={t('context.htmlPreviewClose')}
+          tooltip={t('context.htmlPreviewClose')}
         >
           <X className="w-3.5 h-3.5" />
-        </button>
+        </IconTooltipButton>
       </div>
 
       {previewTabs.length > 1 && (
@@ -718,12 +713,12 @@ export function HtmlPreviewPanel() {
             const selected = tab.path === activeHtmlPreview.path;
             const label = tab.title || getArtifactLabel(tab.path);
             return (
-              <button
+              <TooltipButton
                 key={tab.path}
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                title={tab.path}
+                tooltip={tab.path}
                 onClick={() => {
                   if (!selected) {
                     openHtmlPreview(tab.path, tab.title, tab.kind);
@@ -736,7 +731,7 @@ export function HtmlPreviewPanel() {
                 }`}
               >
                 {label}
-              </button>
+              </TooltipButton>
             );
           })}
         </div>

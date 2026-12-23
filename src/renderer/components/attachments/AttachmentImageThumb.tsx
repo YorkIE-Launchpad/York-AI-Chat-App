@@ -4,6 +4,7 @@ import { Download } from 'lucide-react';
 import { ImageLightbox } from './ImageLightbox';
 import type { ImageDownloadSource } from '../../utils/save-image';
 import { saveImageToDisk } from '../../utils/save-image';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface AttachmentImageThumbProps {
   src: string;
@@ -56,28 +57,23 @@ export function AttachmentImageThumb({
           <img src={src} alt={alt} className={imageClass} />
         </div>
         {download && (
-          <button
+          <TooltipButton
             type="button"
             onClick={(event) => {
               event.stopPropagation();
               void saveImageToDisk(download);
             }}
             className="absolute bottom-1 left-1 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-black/70"
-            title={t('common.downloadImage')}
+            tooltip={t('common.downloadImage')}
             aria-label={t('common.downloadImage')}
           >
             <Download className="h-3.5 w-3.5" />
-          </button>
+          </TooltipButton>
         )}
         {removeButton}
       </div>
       {open && (
-        <ImageLightbox
-          src={src}
-          alt={alt}
-          download={download}
-          onClose={() => setOpen(false)}
-        />
+        <ImageLightbox src={src} alt={alt} download={download} onClose={() => setOpen(false)} />
       )}
     </>
   );

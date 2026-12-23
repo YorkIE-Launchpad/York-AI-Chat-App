@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Chat header layout fixture</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font: 600 14px/1.2 system-ui, sans-serif;
+        background: #e8e6e1;
+        padding: 24px;
+      }
+      .header {
+        display: flex;
+        height: 48px;
+        shrink: 0;
+        align-items: center;
+        gap: 10px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+        background: rgba(255, 255, 255, 0.88);
+        padding: 0 24px;
+      }
+      .chip {
+        max-width: 30%;
+        flex-shrink: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        border-radius: 6px;
+        border: 1px solid rgba(0, 0, 0, 0.08);
+        background: #fff;
+        padding: 2px 6px;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 20px;
+        color: #6b6b6b;
+      }
+      .title-wrap {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        align-items: center;
+        gap: 8px;
+        overflow: hidden;
+      }
+      .title-tool {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        line-height: 1;
+      }
+      .title {
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        line-height: 20px;
+        margin: 0;
+        font-size: 14px;
+      }
+      .shared {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 4px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.05);
+        padding: 2px 6px;
+        font-size: 10.5px;
+        font-weight: 500;
+        line-height: 20px;
+        color: #6b6b6b;
+      }
+      .actions {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 4px;
+      }
+      .badge {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 6px;
+        border-radius: 999px;
+        border: 1px solid rgba(0, 120, 140, 0.15);
+        background: rgba(0, 120, 140, 0.08);
+        padding: 4px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #1a7a8c;
+        margin-right: 4px;
+      }
+      .icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        border: none;
+        background: transparent;
+        color: #888;
+      }
+      .banner {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+        background: rgba(255, 255, 255, 0.6);
+        padding: 8px 24px;
+        font-size: 12.5px;
+        line-height: 20px;
+        color: #555;
+      }
+      .banner-slot {
+        display: flex;
+        height: 20px;
+        min-width: 2.75rem;
+        max-width: 30%;
+        flex-shrink: 0;
+        align-items: center;
+        color: #888;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header" id="header">
+      <span class="chip" id="chip">General</span>
+      <div class="title-wrap" id="title-wrap">
+        <span class="title-tool" id="title-tool">
+          <h2 class="title" id="title">Act As a Data Privacy Engineer</h2>
+        </span>
+        <span class="shared" id="shared">Shared</span>
+      </div>
+      <div class="actions" id="actions">
+        <div class="badge" id="connectors">3 connectors</div>
+        <button type="button" class="icon" aria-label="find">F</button>
+        <button type="button" class="icon" aria-label="share">S</button>
+        <button type="button" class="icon" aria-label="export">E</button>
+      </div>
+    </div>
+    <div class="banner" id="banner">
+      <span class="banner-slot">U</span>
+      <span id="banner-text">Shared · waiting for teammate · ID R6vik0k2VoOV</span>
+    </div>
+
+    <script>
+      document.addEventListener('DOMContentLoaded', () => {
+        const chip = document.getElementById('chip');
+        const slot = document.querySelector('.banner-slot');
+        if (chip && slot) {
+          slot.style.minWidth = `${chip.offsetWidth}px`;
+        }
+      });
+
+      window.__chatHeaderMetrics = () => {
+        const chip = document.getElementById('chip');
+        const titleTool = document.getElementById('title-tool');
+        const titleWrap = document.getElementById('title-wrap');
+        const shared = document.getElementById('shared');
+        const connectors = document.getElementById('connectors');
+        const bannerSlot = document.querySelector('.banner-slot');
+        const bannerText = document.getElementById('banner-text');
+
+        const chipR = chip.getBoundingClientRect();
+        const bannerR = bannerSlot.getBoundingClientRect();
+
+        const titleToolStyle = getComputedStyle(titleTool);
+        const titleToolR = titleTool.getBoundingClientRect();
+        const sharedR = shared.getBoundingClientRect();
+        const titleR = document.getElementById('title').getBoundingClientRect();
+        const connectorsR = connectors.getBoundingClientRect();
+
+        const gapTitleToShared = sharedR.left - titleR.right;
+        const titleToolFlex = titleToolStyle.flexGrow;
+
+        return {
+          titleToolFlexGrow: titleToolFlex,
+          titleWrapFlexGrow: getComputedStyle(titleWrap).flexGrow,
+          gapTitleToSharedPx: gapTitleToShared,
+          sharedNotInsideWideEmptyTitleBox: sharedR.left - titleR.right < 24,
+          connectorsAfterTitleCluster: connectorsR.left >= titleWrap.getBoundingClientRect().right - 2,
+          bannerAlignsWithChip: Math.abs(chipR.left - bannerR.left) < 2,
+          bannerTextAlignsWithTitle: Math.abs(titleR.left - bannerText.getBoundingClientRect().left) < 4,
+        };
+      };
+    </script>
+  </body>
+</html>

@@ -21,6 +21,7 @@ import { TodayRadar } from './TodayRadar';
 import { TodayRail } from './TodayRail';
 import { relativeAgo } from './today-format';
 import type { MatterToday } from './useMatterToday';
+import { TooltipButton } from '../ui/Tooltip';
 
 type TodayTab = 'needs' | 'meetings' | 'opportunities';
 type SeverityFilter = Extract<MatterSeverity, 'critical' | 'warning' | 'healthy'>;
@@ -282,18 +283,18 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
                 {tab === 'needs' ? (
                   <>
                     {filterActive ? (
-                      <button
+                      <TooltipButton
                         type="button"
                         onClick={() => {
                           setLens(null);
                           setSeverity(null);
                         }}
                         className="meta-chip hover:text-text-primary"
-                        title={t('today.filter.clear')}
+                        tooltip={t('today.filter.clear')}
                       >
                         {activeFilterLabel}
                         <X className="h-3 w-3" />
-                      </button>
+                      </TooltipButton>
                     ) : null}
                     <Menu
                       items={filterMenu}
@@ -513,11 +514,11 @@ function IconButton({
   active?: boolean;
 }) {
   return (
-    <button
+    <TooltipButton
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title={label}
+      tooltip={label}
       aria-label={label}
       aria-pressed={active}
       className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors disabled:opacity-40 ${
@@ -527,7 +528,7 @@ function IconButton({
       }`}
     >
       {children}
-    </button>
+    </TooltipButton>
   );
 }
 

@@ -14,6 +14,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { MatterItem } from '../../../shared/matter';
 import { formatDueRelative, isDueUrgent } from '../../../shared/matter-time';
+import { Tooltip, TooltipButton } from '../ui/Tooltip';
 
 const SEVERITY_DOT: Record<string, string> = {
   critical: 'bg-red-500',
@@ -111,48 +112,48 @@ export function MatterSignalCard({
               className="flex items-center gap-0.5 shrink-0"
               onClick={(e) => e.stopPropagation()}
             >
-              <button
+              <TooltipButton
                 type="button"
                 aria-label={t('matter.action.done')}
-                title={t('matter.action.doneHint')}
+                tooltip={t('matter.action.doneHint')}
                 onClick={onDone}
                 className="h-7 w-7 rounded-lg flex items-center justify-center text-emerald-600 hover:text-emerald-500 hover:bg-emerald-500/10 transition-colors"
               >
                 <Check className="w-4 h-4" />
-              </button>
+              </TooltipButton>
               {onAddToLoops && !tracked ? (
-                <button
+                <TooltipButton
                   type="button"
                   aria-label={t('loops.addToLoops')}
-                  title={t('loops.addToLoopsHint')}
+                  tooltip={t('loops.addToLoopsHint')}
                   onClick={onAddToLoops}
                   className="h-7 w-7 rounded-lg flex items-center justify-center text-accent hover:bg-accent/10 transition-colors"
                 >
                   <CircleDashed className="w-4 h-4" />
-                </button>
+                </TooltipButton>
               ) : null}
-              <button
+              <TooltipButton
                 type="button"
                 aria-label={t('matter.action.dismiss')}
-                title={t('matter.action.dismissHint')}
+                tooltip={t('matter.action.dismissHint')}
                 onClick={() => onDismiss(false)}
                 className="h-7 w-7 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </TooltipButton>
               <div ref={menuRef} className="relative">
-                <button
+                <TooltipButton
                   type="button"
                   aria-label={t('matter.action.menu')}
                   aria-haspopup="menu"
                   aria-expanded={menuOpen}
                   aria-controls={menuId}
-                  title={t('matter.action.menu')}
+                  tooltip={t('matter.action.menu')}
                   onClick={() => setMenuOpen((open) => !open)}
                   className="h-7 w-7 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
                 >
                   <MoreHorizontal className="w-4 h-4" />
-                </button>
+                </TooltipButton>
                 {menuOpen ? (
                   <div
                     id={menuId}
@@ -210,12 +211,11 @@ export function MatterSignalCard({
               {item.severity}
             </span>
             {item.projectName ? (
-              <span
-                title={t('matter.project')}
-                className="rounded-md bg-surface px-1.5 py-0.5 text-text-secondary border border-border-subtle normal-case tracking-normal font-medium"
-              >
-                {item.projectName}
-              </span>
+              <Tooltip label={t('matter.project')}>
+                <span className="rounded-md bg-surface px-1.5 py-0.5 text-text-secondary border border-border-subtle normal-case tracking-normal font-medium">
+                  {item.projectName}
+                </span>
+              </Tooltip>
             ) : null}
             <span className="rounded-md bg-surface px-1.5 py-0.5 text-text-muted border border-border-subtle">
               {item.category}
@@ -263,10 +263,10 @@ function MenuItem({
   danger?: boolean;
 }) {
   return (
-    <button
+    <TooltipButton
       type="button"
       role="menuitem"
-      title={hint}
+      tooltip={hint}
       onClick={onClick}
       className={`w-full flex items-start gap-2.5 px-3 py-2 text-left transition-colors hover:bg-surface-hover ${
         danger ? 'text-error' : 'text-text-primary'
@@ -277,6 +277,6 @@ function MenuItem({
         <span className="block text-[12px] font-medium leading-tight">{label}</span>
         <span className="block text-[10px] text-text-muted leading-snug mt-0.5">{hint}</span>
       </span>
-    </button>
+    </TooltipButton>
   );
 }

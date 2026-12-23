@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link2, X } from 'lucide-react';
+import { TooltipButton } from '../ui/Tooltip';
 
 const DISMISS_KEY = 'york-ie-pairing-guide-dismissed';
 
@@ -32,14 +33,14 @@ export function PairingGuideCard() {
 
   return (
     <div className="p-5 rounded-2xl border border-accent/30 bg-accent/5 relative">
-      <button
+      <TooltipButton
         onClick={handleDismiss}
         className="absolute top-3 right-3 p-1 rounded-lg hover:bg-accent/10 text-text-secondary transition-colors"
-        title={t('remote.dismissPairingGuide')}
+        tooltip={t('remote.dismissPairingGuide')}
         aria-label={t('remote.dismissPairingGuide')}
       >
         <X className="w-4 h-4" />
-      </button>
+      </TooltipButton>
       <h3 className="font-medium text-accent mb-4 flex items-center gap-2">
         <Link2 className="w-5 h-5" />
         {t('remote.pairingGuideTitle')}

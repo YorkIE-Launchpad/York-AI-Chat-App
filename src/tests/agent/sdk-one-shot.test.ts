@@ -49,6 +49,7 @@ function makeConfig(): AppConfig {
     defaultWorkdir: '',
     globalSkillsPath: '',
     enableDevLogs: false,
+    multiWindowChat: false,
     theme: 'light',
     sandboxEnabled: false,
     memoryEnabled: true,

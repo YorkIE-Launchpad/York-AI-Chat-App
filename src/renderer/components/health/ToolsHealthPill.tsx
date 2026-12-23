@@ -5,6 +5,7 @@ import { toolImpactKey, useToolsHealth } from '../../hooks/useToolsHealth';
 import { useAppStore } from '../../store';
 import { relativeAgo } from '../today/today-format';
 import type { ConnectorId } from '../../../shared/ipc-types';
+import { TooltipButton } from '../ui/Tooltip';
 
 const CONNECTOR_NAME: Record<ConnectorId, string> = {
   slack: 'Slack',
@@ -76,12 +77,12 @@ export function ToolsHealthPill() {
 
   return (
     <div ref={rootRef} className="titlebar-no-drag relative">
-      <button
+      <TooltipButton
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title={t('health.pill.title')}
+        tooltip={t('health.pill.title')}
         className={`inline-flex h-[26px] items-center gap-[7px] rounded-full border px-2.5 text-[12px] font-semibold transition-colors ${
           level === 'degraded'
             ? 'border-error/40 bg-error/10 text-error'
@@ -98,7 +99,7 @@ export function ToolsHealthPill() {
           />
         )}
         {label}
-      </button>
+      </TooltipButton>
 
       {open ? (
         <div
@@ -113,15 +114,15 @@ export function ToolsHealthPill() {
             <span className="ml-auto text-[11.5px] text-text-muted">
               {t('health.popover.checked', { when: relativeAgo(t, health.checkedAt) })}
             </span>
-            <button
+            <TooltipButton
               type="button"
               onClick={() => void health.refresh()}
               className="flex h-6 w-6 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-primary"
               aria-label={t('health.popover.refresh')}
-              title={t('health.popover.refresh')}
+              tooltip={t('health.popover.refresh')}
             >
               <RefreshCw className="h-3 w-3" />
-            </button>
+            </TooltipButton>
           </div>
           <p className="px-1 pb-2 text-[12px] leading-[1.5] text-text-secondary">
             {level === 'degraded'

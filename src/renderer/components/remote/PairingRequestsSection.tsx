@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Shield, Check, X, Clock } from 'lucide-react';
 import type { PairingRequest } from './types';
+import { TooltipButton } from '../ui/Tooltip';
 
 interface Props {
   pendingPairings: PairingRequest[];
@@ -86,20 +87,20 @@ export function PairingRequestsSection({
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <button
+                <TooltipButton
                   onClick={() => onReject(request)}
                   className="p-2 rounded-lg bg-error/10 hover:bg-error/20 text-error transition-colors"
-                  title={t('remote.reject')}
+                  tooltip={t('remote.reject')}
                 >
                   <X className="w-5 h-5" />
-                </button>
-                <button
+                </TooltipButton>
+                <TooltipButton
                   onClick={() => onApprove(request)}
                   className="p-2 rounded-lg bg-success/10 hover:bg-success/20 text-success transition-colors"
-                  title={t('remote.approve')}
+                  tooltip={t('remote.approve')}
                 >
                   <Check className="w-5 h-5" />
-                </button>
+                </TooltipButton>
               </div>
             </div>
           ))}

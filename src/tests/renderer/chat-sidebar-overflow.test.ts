@@ -1,9 +1,9 @@
 /**
  * Regression: long/right-aligned chat bubbles were painting under the left sidebar.
  *
- * Root cause: `.message-user { width: fit-content; margin-left: auto }` plus a
- * flex `items-end` parent lets an unconstrained max-content width overflow to
- * the left. Guards live in source as Tailwind/CSS class contracts.
+ * Root cause: unconstrained bubble width plus flex layout could paint under the
+ * left sidebar. User bubbles use `max-width: 90%` and `inline-block` (not
+ * `margin-left: auto`). Guards live in source as Tailwind/CSS class contracts.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -38,6 +38,6 @@ describe('chat column does not overflow under the sidebar', () => {
 
     const messageCard = readSrc('renderer/components/MessageCard.tsx');
     expect(messageCard).toContain('min-w-0 max-w-full');
-    expect(messageCard).toContain('w-fit max-w-[90%]');
+    expect(messageCard).toContain('max-w-[90%]');
   });
 });

@@ -6,6 +6,7 @@ import type {
   ExternalReferenceSearchItem,
   ExternalReferenceSource,
 } from '../../shared/external-reference';
+import { TooltipButton } from './ui/Tooltip';
 
 interface ConnectorReferencePickerProps {
   open: boolean;
@@ -135,15 +136,15 @@ export function ConnectorReferencePicker({
             </h2>
             <p className="mt-1 text-sm text-text-secondary">{t(meta.descKey)}</p>
           </div>
-          <button
+          <TooltipButton
             type="button"
             onClick={onClose}
             className="rounded-lg p-2 text-text-secondary transition-colors hover:bg-surface-hover"
-            title={t('common.close')}
+            tooltip={t('common.close')}
             aria-label={t('common.close')}
           >
             <X className="h-5 w-5" />
-          </button>
+          </TooltipButton>
         </div>
 
         <div className="border-b border-border-subtle px-5 py-3">

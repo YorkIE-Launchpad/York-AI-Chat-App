@@ -5,6 +5,7 @@ import { shouldNudgeYorkLlmForRoutinePrompt } from '../../shared/auto-model';
 import { yorkLlmSelectionPayload } from '../../shared/york-llm-config';
 import { useAppStore } from '../store';
 import { useYorkLlmModels } from '../hooks/useYorkLlmModels';
+import { TooltipButton } from './ui/Tooltip';
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
 const DISMISS_STORAGE_KEY = 'york-llm-routine-nudge-dismissed';
@@ -94,15 +95,15 @@ export function YorkLlmRoutineTip({ prompt }: YorkLlmRoutineTipProps) {
           {t('workspace.models.routineNudgeCta', 'Use York LLM')}
         </button>
       </p>
-      <button
+      <TooltipButton
         type="button"
         onClick={dismiss}
         className="shrink-0 rounded-md p-0.5 text-text-muted hover:bg-surface-hover hover:text-text-primary"
-        title={t('workspace.models.routineNudgeDismiss', 'Dismiss')}
+        tooltip={t('workspace.models.routineNudgeDismiss', 'Dismiss')}
         aria-label={t('workspace.models.routineNudgeDismiss', 'Dismiss')}
       >
         <X className="h-3.5 w-3.5" />
-      </button>
+      </TooltipButton>
     </div>
   );
 }

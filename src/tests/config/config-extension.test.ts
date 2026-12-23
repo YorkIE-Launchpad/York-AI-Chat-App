@@ -49,6 +49,7 @@ function createMockConfigStore(overrides: Partial<AppConfig> = {}) {
     defaultWorkdir: '/home/user/projects',
     globalSkillsPath: '',
     enableDevLogs: false,
+    multiWindowChat: false,
     theme: 'dark',
     sandboxEnabled: true,
     memoryEnabled: true,
