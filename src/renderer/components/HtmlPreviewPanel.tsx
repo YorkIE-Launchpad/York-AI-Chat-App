@@ -27,6 +27,7 @@ import { getArtifactLabel } from '../utils/artifact-steps';
 import { findHtmlPreviewCandidates } from '../utils/html-preview';
 import type { TraceStep } from '../types';
 import { MessageMarkdown } from './MessageMarkdown';
+import { AppSelect } from './ui/AppSelect';
 import { IconTooltipButton, TooltipButton } from './ui/Tooltip';
 
 const EMPTY_STEPS: TraceStep[] = [];
@@ -774,14 +775,17 @@ export function HtmlPreviewPanel() {
             <label className="mt-3 block text-xs text-text-muted">
               {t('context.htmlPreviewSharePermission')}
             </label>
-            <select
-              value={sharePermission}
-              onChange={(e) => setSharePermission(e.target.value as SharedDocPermission)}
-              className="mt-1 w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm"
-            >
-              <option value="view">{t('context.htmlPreviewShareView')}</option>
-              <option value="edit">{t('context.htmlPreviewShareEdit')}</option>
-            </select>
+            <div className="mt-1">
+              <AppSelect
+                className="w-full"
+                value={sharePermission}
+                onValueChange={(value) => setSharePermission(value as SharedDocPermission)}
+                options={[
+                  { value: 'view', label: t('context.htmlPreviewShareView') },
+                  { value: 'edit', label: t('context.htmlPreviewShareEdit') },
+                ]}
+              />
+            </div>
             {shareInviteToken && (
               <p className="mt-3 text-[10px] text-text-muted break-all">
                 {t('context.htmlPreviewShareInvite')}: {shareInviteToken}
@@ -794,22 +798,20 @@ export function HtmlPreviewPanel() {
               </p>
               <p className="mt-1 text-xs text-text-muted">{t('context.htmlPreviewS3LinkHint')}</p>
               <div className="mt-2 flex items-center gap-2">
-                <select
-                  value={s3LinkExpirySec}
-                  onChange={(e) => {
-                    setS3LinkExpirySec(Number(e.target.value));
-                    setS3Link(null);
-                  }}
+                <AppSelect
+                  className="min-w-0 flex-1"
+                  value={String(s3LinkExpirySec)}
                   disabled={creatingS3Link}
                   aria-label={t('context.htmlPreviewS3LinkExpiry')}
-                  className="flex-1 rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm"
-                >
-                  {S3_LINK_EXPIRY_OPTIONS.map((option) => (
-                    <option key={option.seconds} value={option.seconds}>
-                      {t(option.labelKey)}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(value) => {
+                    setS3LinkExpirySec(Number(value));
+                    setS3Link(null);
+                  }}
+                  options={S3_LINK_EXPIRY_OPTIONS.map((option) => ({
+                    value: String(option.seconds),
+                    label: t(option.labelKey),
+                  }))}
+                />
                 <button
                   type="button"
                   className="shrink-0 rounded-lg border border-border-subtle px-3 py-2 text-sm text-text-primary hover:bg-surface-hover disabled:opacity-50"

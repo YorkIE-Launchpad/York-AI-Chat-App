@@ -173,19 +173,19 @@ export function Titlebar() {
     <button
       type="button"
       onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
-      className="titlebar-no-drag inline-flex h-[26px] w-[min(420px,40vw)] items-center gap-2 rounded-md border border-border-subtle bg-surface/70 px-2.5 text-[12.5px] text-text-muted transition-colors hover:border-border hover:text-text-secondary"
+      className="titlebar-chip titlebar-no-drag w-[min(420px,40vw)] justify-self-center gap-2 rounded-md border border-border-subtle bg-surface px-2.5 transition-colors hover:border-border hover:text-text-secondary"
       aria-label={t('palette.title')}
     >
       <Search className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 flex-1 truncate text-left">{t('palette.trigger')}</span>
-      <span className="kbd">{MOD}K</span>
+      <span className="kbd shrink-0">{MOD}K</span>
     </button>
   );
 
   return (
     <div
-      className={`relative grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border-subtle bg-background-secondary titlebar-drag ${
-        isMac ? 'pl-20 pr-3' : 'pl-3'
+      className={`growthos-titlebar relative z-40 isolate grid shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border-subtle bg-background-secondary titlebar-drag ${
+        isMac ? 'pl-20 pr-3' : 'h-11 pl-3'
       }`}
     >
       {isMac ? (

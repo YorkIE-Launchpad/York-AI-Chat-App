@@ -303,7 +303,7 @@ export function LoopsPage({ onClose }: LoopsPageProps) {
               e.preventDefault();
               submitDraft();
             }}
-            className="rounded-[14px] border border-border bg-surface px-3.5 py-3 transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/15"
+            className="composer-shell rounded-[14px] border border-border bg-surface px-3.5 py-3"
           >
             <div className="flex items-start gap-2">
               <Plus className="mt-1.5 h-4 w-4 shrink-0 text-text-muted" />

@@ -82,6 +82,10 @@ function installRendererDiagnostics(): void {
 
 installRendererDiagnostics();
 
+if (typeof document !== 'undefined' && window.electronAPI?.platform === 'darwin') {
+  document.documentElement.classList.add('electron-darwin');
+}
+
 function Root() {
   const isAuthCallback =
     typeof window !== 'undefined' &&

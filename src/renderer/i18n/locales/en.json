@@ -1025,6 +1025,7 @@
     "renameSessionInput": "Conversation title",
     "renameFailed": "Could not rename the conversation. The previous title was restored.",
     "exportSession": "Download chat",
+    "turnIntoWorkflow": "Turn into workflow…",
     "openInNewWindow": "Open in new window",
     "openInNewWindowFailed": "Could not open chat in a new window.",
     "openInNewWindowCollab": "Shared chats cannot be opened in a new window yet.",
@@ -1380,6 +1381,12 @@
       "askManager": "Your manager can add model access and usage budget in Hub.",
       "renewsOn": "Renews {{renewsOn}}",
       "openSettings": "Open AI usage in Settings",
+      "viewInSettings": "View in Settings",
+      "meterHint": "Click for summary",
+      "dataUnavailable": "Usage not loaded yet",
+      "dataUnavailableDetail": "Could not load allowance from Hub. Try Refresh, sign out and back in, or open Settings.",
+      "gatingPaidModels": "Paid York models use:",
+      "checked": "Checked {{when}}",
       "lastReply": "Last reply {{tokens}}"
     }
   },

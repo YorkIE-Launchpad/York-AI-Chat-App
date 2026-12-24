@@ -13,15 +13,31 @@ type TooltipProps = {
   /** When true, omit the tooltip entirely (child renders unchanged). */
   disabled?: boolean;
   side?: 'top' | 'bottom' | 'left' | 'right';
+  /** Pointer hover only (no focus-triggered popover). Use when aria-label is enough for keyboard. */
+  hoverOnly?: boolean;
 };
 
 /** Sidebar-friendly tooltip (Radix / shadcn-style with enter/exit animation). */
-export function Tooltip({ label, children, disabled = false, side = 'top' }: TooltipProps) {
+export function Tooltip({
+  label,
+  children,
+  disabled = false,
+  side = 'top',
+  hoverOnly = false,
+}: TooltipProps) {
   if (disabled || !label.trim() || !isValidElement(children)) {
     return <>{children}</>;
   }
 
-  const child = children as ReactElement<{ disabled?: boolean; className?: string }>;
+  const child = children as ReactElement<{
+    disabled?: boolean;
+    className?: string;
+    title?: string;
+  }>;
+
+  if (hoverOnly) {
+    return cloneElement(child, { title: label });
+  }
   const childClass = child.props.className ?? '';
   const triggerWrapClass = (() => {
     if (/\bw-full\b/.test(childClass)) {
@@ -56,6 +72,7 @@ export function Tooltip({ label, children, disabled = false, side = 'top' }: Too
 export type IconTooltipButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   tooltip: string;
   tooltipSide?: 'top' | 'bottom' | 'left' | 'right';
+  tooltipHoverOnly?: boolean;
 };
 
 /** @alias TooltipButton */
@@ -65,12 +82,13 @@ export type TooltipButtonProps = IconTooltipButtonProps;
 export function TooltipButton({
   tooltip,
   tooltipSide = 'top',
+  tooltipHoverOnly = false,
   children,
   ...buttonProps
 }: TooltipButtonProps) {
   const ariaLabel = buttonProps['aria-label'] ?? tooltip;
   return (
-    <Tooltip label={tooltip} side={tooltipSide}>
+    <Tooltip label={tooltip} side={tooltipSide} hoverOnly={tooltipHoverOnly}>
       <button {...buttonProps} aria-label={ariaLabel}>
         {children}
       </button>

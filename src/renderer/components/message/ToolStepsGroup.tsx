@@ -5,7 +5,8 @@ import { ChevronRight, Loader2, XCircle, CheckCircle2 } from 'lucide-react';
 import { useAppStore } from '../../store';
 import type { ContentBlock, Message, ToolResultContent, ToolUseContent } from '../../types';
 import type { MatterSource } from '../../../shared/matter';
-import { SOURCE_TILE } from '../today/today-format';
+import { integrationAppIconSourceForMatter } from '../../../shared/integration-app-icon';
+import { IntegrationAppIcon } from '../integrations/IntegrationAppIcon';
 import { ToolUseBlock } from './ToolUseBlock';
 import { getToolLabel } from './toolHelpers';
 
@@ -136,12 +137,12 @@ export const ToolStepsGroup = memo(function ToolStepsGroup({
         {stats.sources.length > 0 ? (
           <span className="ml-1 flex shrink-0 gap-[3px]" aria-hidden>
             {stats.sources.slice(0, 6).map((src) => (
-              <span
+              <IntegrationAppIcon
                 key={src}
-                className={`grid h-4 w-4 place-items-center rounded text-[8px] font-extrabold ${SOURCE_TILE[src].className}`}
-              >
-                {SOURCE_TILE[src].abbr}
-              </span>
+                source={integrationAppIconSourceForMatter(src)}
+                size={16}
+                className="rounded"
+              />
             ))}
           </span>
         ) : null}

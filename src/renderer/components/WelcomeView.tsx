@@ -911,8 +911,8 @@ export function WelcomeView() {
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`composer-shell relative rounded-[14px] border border-border bg-surface px-3.5 pb-2.5 pt-3.5 space-y-3 transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/15 ${
-        isDragging ? 'ring-2 ring-accent bg-accent/5' : ''
+      className={`composer-shell relative rounded-[14px] border border-border bg-surface px-3.5 pb-2.5 pt-3.5 space-y-3 ${
+        isDragging ? 'border-accent bg-accent/5 shadow-[0_0_0_3px_var(--color-accent-muted)]' : ''
       }`}
     >
       <SlashCommandMenu
@@ -1090,7 +1090,7 @@ export function WelcomeView() {
         }
         rows={1}
         style={{ minHeight: '48px', maxHeight: '200px' }}
-        className="w-full resize-none bg-transparent border-none outline-none text-text-primary placeholder:text-text-muted text-[15px] leading-normal overflow-hidden"
+        className="composer-input w-full resize-none bg-transparent border-none outline-none text-text-primary placeholder:text-text-muted text-[15px] leading-normal overflow-hidden"
         onKeyDown={(e) => {
           if (isSlashMenuOpen) {
             if (e.key === 'ArrowDown') {
@@ -1546,8 +1546,8 @@ export function WelcomeView() {
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1180px] animate-fade-in px-6 py-8 md:px-9 md:py-9">
+    <div className="today-board-scroll scroll-stable-gutter flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className="mx-auto w-full max-w-[1180px] px-6 py-8 md:px-9 md:py-9">
         {!activeDivision ? (
           <>
             <h1 className="m-0 text-[30px] font-semibold tracking-[-0.02em] text-text-primary">

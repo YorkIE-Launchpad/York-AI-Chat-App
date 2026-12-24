@@ -1,18 +1,15 @@
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  budgetMeterFillPercent,
-  budgetMeterTone,
-  formatCompactTokens,
-  type BudgetMeterTone,
-} from '../../shared/fe-budget-gate';
+import { formatCompactTokens, type BudgetMeterTone } from '../../shared/fe-budget-gate';
+import { refreshWorkspaceBudgets } from '../hooks/useWorkspaceBudgetCheck';
 import { useAppStore } from '../store';
+import {
+  BudgetUsageTrack,
+  HubBudgetSummaryPanel,
+  toneStatusKey,
+  useHubBudgetDisplay,
+} from './HubBudgetSummary';
 import { Tooltip } from './ui/Tooltip';
-
-function toneFillClass(tone: BudgetMeterTone): string {
-  if (tone === 'over') return 'bg-error';
-  if (tone === 'warning') return 'bg-warning';
-  return 'bg-accent';
-}
 
 function toneBorderClass(tone: BudgetMeterTone): string {
   if (tone === 'over') return 'border-error/40';
@@ -20,120 +17,105 @@ function toneBorderClass(tone: BudgetMeterTone): string {
   return 'border-border';
 }
 
-export function toneStatusKey(tone: BudgetMeterTone): string {
-  if (tone === 'over') return 'workspace.budget.over';
-  if (tone === 'warning') return 'workspace.budget.high';
-  return 'workspace.budget.onTrack';
-}
-
-export function toneDetailKey(tone: BudgetMeterTone): string {
-  if (tone === 'over') return 'workspace.budget.overDetail';
-  if (tone === 'warning') return 'workspace.budget.highDetail';
-  return 'workspace.budget.onTrackDetail';
-}
-
-export function BudgetUsageTrack({
-  percent,
-  className = 'w-12',
-  barClassName = 'h-1.5',
-}: {
-  percent: number;
-  className?: string;
-  barClassName?: string;
-}) {
-  const tone = budgetMeterTone(percent) ?? 'ok';
-  const fill = budgetMeterFillPercent(percent);
-  return (
-    <div className={`relative ${className}`}>
-      <div
-        className={`w-full overflow-hidden rounded-full border bg-surface-muted ${toneBorderClass(tone)} ${barClassName}`}
-      >
-        <div
-          className={`h-full rounded-full transition-all duration-500 ease-out ${toneFillClass(tone)}`}
-          style={{ width: `${fill}%` }}
-        />
-      </div>
-      {tone === 'over' && (
-        <span
-          className="absolute -right-px top-1/2 h-2.5 w-0.5 -translate-y-1/2 rounded-full bg-error"
-          aria-hidden
-        />
-      )}
-    </div>
-  );
-}
-
-export function formatNextMonthRenewal(now = new Date()): string {
-  return new Date(now.getFullYear(), now.getMonth() + 1, 1).toLocaleDateString(undefined, {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
-/** Compact Hub AI budget chip next to the model picker. Click opens Settings. */
+/** Compact Hub AI budget chip next to the model picker. Click opens usage summary. */
 export function HubBudgetMeter() {
   const { t } = useTranslation();
-  const hubUsage = useAppStore((s) => s.hubUsage);
-  const activeDivision = useAppStore((s) => s.activeDivision);
+  const { meterPercent, userTone, userPercent, projectPercent, activeSource } =
+    useHubBudgetDisplay();
   const setShowSettings = useAppStore((s) => s.setShowSettings);
   const setSettingsTab = useAppStore((s) => s.setSettingsTab);
+  const hubUsage = useAppStore((s) => s.hubUsage);
+  const [open, setOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
-  const userPercent = hubUsage?.userBudgetPercent ?? null;
-  const projectPercent =
-    activeDivision?.kind === 'project' || activeDivision?.kind === 'client'
-      ? (hubUsage?.projectBudgetPercent ?? null)
-      : null;
-  const activeSource = hubUsage?.activeSource ?? 'none';
-  const meterPercent =
-    activeSource === 'project' && projectPercent != null ? projectPercent : userPercent;
-  const userTone = budgetMeterTone(meterPercent);
+  useEffect(() => {
+    if (!open) return;
+    void refreshWorkspaceBudgets({ forceRefresh: false });
+    const onDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
   if (userTone == null || meterPercent == null) return null;
 
   const showProjectTrack =
-    (activeDivision?.kind === 'project' || activeDivision?.kind === 'client') &&
-    projectPercent != null &&
-    userPercent != null &&
-    activeSource === 'project';
+    projectPercent != null && userPercent != null && activeSource === 'project';
 
-  const renewsOn = formatNextMonthRenewal();
   const status = t(toneStatusKey(userTone));
   const tokens = hubUsage?.lastTurnTokens;
-  const sourceLabel =
-    activeSource === 'project'
-      ? activeDivision?.kind === 'project' && activeDivision.name
-        ? t('workspace.budget.projectNamed', { name: activeDivision.name })
-        : activeDivision?.kind === 'client' && activeDivision.clientName
-          ? t('workspace.budget.projectNamed', { name: activeDivision.clientName })
-          : t('workspace.budget.project')
-      : t('workspace.budget.you');
-  const parts = [sourceLabel, status, t('workspace.budget.renewsOn', { renewsOn })];
+  const tooltipParts = [t('workspace.budget.title'), status];
   if (tokens != null && tokens > 0) {
-    parts.push(t('workspace.budget.lastReply', { tokens: formatCompactTokens(tokens) }));
+    tooltipParts.push(t('workspace.budget.lastReply', { tokens: formatCompactTokens(tokens) }));
   }
-  parts.push(t('workspace.budget.askManager'));
-  parts.push(t('workspace.budget.openSettings'));
-  const tooltip = parts.join(' · ');
+  tooltipParts.push(t('workspace.budget.meterHint'));
+  const tooltip = tooltipParts.join(' · ');
 
   const openSettings = () => {
+    setOpen(false);
     setSettingsTab('general');
     setShowSettings(true);
   };
 
+  const onRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await refreshWorkspaceBudgets({ forceRefresh: true });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
-    <Tooltip label={tooltip} side="top">
-      <button
-        type="button"
-        onClick={openSettings}
-        className={`composer-budget-meter flex h-8 w-[3.25rem] shrink-0 cursor-pointer flex-col justify-center gap-0.5 rounded-xl border px-1.5 transition-colors hover:bg-surface-hover ${toneBorderClass(userTone)}`}
-        aria-label={tooltip}
-      >
-        <span className="sr-only">{t('workspace.budget.openSettings')}</span>
-        <BudgetUsageTrack percent={meterPercent} className="w-full" barClassName="h-1.5" />
-        {showProjectTrack && projectPercent != null && (
-          <BudgetUsageTrack percent={userPercent!} className="w-full" barClassName="h-1" />
-        )}
-      </button>
-    </Tooltip>
+    <div ref={rootRef} className="relative shrink-0">
+      <Tooltip label={tooltip} side="top" disabled={open}>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          className={`composer-budget-meter flex h-8 w-[3.25rem] cursor-pointer flex-col justify-center gap-0.5 rounded-xl border px-1.5 transition-colors hover:bg-surface-hover ${toneBorderClass(userTone)} ${open ? 'bg-surface-hover' : ''}`}
+          aria-label={tooltip}
+        >
+          <BudgetUsageTrack percent={meterPercent} className="w-full" barClassName="h-1.5" />
+          {showProjectTrack && userPercent != null && (
+            <BudgetUsageTrack percent={userPercent} className="w-full" barClassName="h-1" />
+          )}
+        </button>
+      </Tooltip>
+
+      {open ? (
+        <div
+          role="dialog"
+          aria-label={t('workspace.budget.title')}
+          className="absolute bottom-[calc(100%+8px)] right-0 z-[80] w-[min(320px,calc(100vw-2rem))] rounded-[14px] border border-border-subtle bg-surface-raised p-3 shadow-elevated animate-fade-in"
+        >
+          <HubBudgetSummaryPanel
+            compact
+            refreshing={refreshing}
+            onRefresh={() => void onRefresh()}
+            onViewSettings={openSettings}
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }
+
+// Re-export for any callers that imported UI helpers from this module.
+export {
+  BudgetUsageTrack,
+  formatNextMonthRenewal,
+  toneDetailKey,
+  toneStatusKey,
+} from './HubBudgetSummary';

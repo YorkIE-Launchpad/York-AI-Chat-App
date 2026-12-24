@@ -42,6 +42,7 @@ import {
   normalizeMcpToolList,
 } from '../../../shared/mcp-config';
 import { Tooltip, TooltipButton } from '../ui/Tooltip';
+import { IntegrationAppIcon } from '../integrations/IntegrationAppIcon';
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
 
@@ -673,23 +674,26 @@ export function SettingsConnectors({ isActive }: { isActive: boolean }) {
                 className="flex h-full flex-col rounded-xl border border-border-subtle bg-background px-4 py-4"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-semibold text-text-primary">
-                      {connector.connectorId === 'google'
-                        ? 'Google'
-                        : connector.connectorId === 'zoom'
-                          ? 'Zoom'
-                          : 'Slack'}
-                    </h3>
-                    <p className="mt-1 min-h-8 text-xs leading-4 text-text-muted break-all">
-                      {connector.connected
-                        ? connector.accountEmail || connector.accountName || 'Connected'
-                        : connector.connectorId === 'zoom'
-                          ? 'Connect Zoom to auto-capture meetings with speaker names'
-                          : connector.connectorId === 'google'
-                            ? 'Gmail, Drive, and Calendar (create/update events with approval)'
-                            : 'Read-only OAuth connector'}
-                    </p>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <IntegrationAppIcon source={{ connectorId: connector.connectorId }} size={36} />
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold text-text-primary">
+                        {connector.connectorId === 'google'
+                          ? 'Google'
+                          : connector.connectorId === 'zoom'
+                            ? 'Zoom'
+                            : 'Slack'}
+                      </h3>
+                      <p className="mt-1 min-h-8 text-xs leading-4 text-text-muted break-all">
+                        {connector.connected
+                          ? connector.accountEmail || connector.accountName || 'Connected'
+                          : connector.connectorId === 'zoom'
+                            ? 'Connect Zoom to auto-capture meetings with speaker names'
+                            : connector.connectorId === 'google'
+                              ? 'Gmail, Drive, and Calendar (create/update events with approval)'
+                              : 'Read-only OAuth connector'}
+                      </p>
+                    </div>
                   </div>
                   {connector.connected ? (
                     <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-success" />
@@ -1084,6 +1088,15 @@ function ServerCard({
         <div className="flex items-start justify-between">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-2 flex-wrap">
+              <IntegrationAppIcon
+                source={{
+                  id: server.id,
+                  name: server.name,
+                  url: server.url,
+                  args: server.args,
+                }}
+                size={28}
+              />
               <h3 className="font-medium text-text-primary">{server.name}</h3>
               <span className="px-2 py-0.5 text-xs rounded bg-surface-muted text-text-muted">
                 {formatMcpTypeLabel(server.type)}

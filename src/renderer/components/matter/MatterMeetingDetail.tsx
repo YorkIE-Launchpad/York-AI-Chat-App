@@ -200,7 +200,7 @@ export function MatterMeetingDetail({
       {prepFullscreen && isPrepNote && rawDetails
         ? createPortal(
             <div
-              className="titlebar-no-drag fixed inset-x-0 top-10 bottom-0 z-[100] flex flex-col bg-background animate-fade-in"
+              className="titlebar-no-drag fixed inset-x-0 bottom-0 top-[var(--growthos-titlebar-total-height,2.75rem)] z-[100] flex flex-col bg-background animate-fade-in"
               role="dialog"
               aria-modal="true"
               aria-labelledby="matter-prep-fullscreen-title"

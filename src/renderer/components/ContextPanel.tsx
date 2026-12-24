@@ -44,6 +44,7 @@ import {
   Eye,
   Shield,
 } from 'lucide-react';
+import { IntegrationAppIcon } from './integrations/IntegrationAppIcon';
 import type {
   TraceStep,
   MCPServerInfo,
@@ -1023,13 +1024,7 @@ function ConnectorItem({
             isConnected ? 'hover:bg-mcp/10' : ''
           }`}
         >
-          <div
-            className={`w-6 h-6 rounded flex items-center justify-center shrink-0 ${
-              isConnected ? 'bg-mcp/20' : 'bg-surface-muted'
-            }`}
-          >
-            <Plug className={`w-3.5 h-3.5 ${isConnected ? 'text-mcp' : 'text-text-muted'}`} />
-          </div>
+          <IntegrationAppIcon source={{ id: server.id, name: server.name }} size={24} />
           <div className="flex-1 text-left min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-sm font-medium text-text-primary truncate">{server.name}</span>
@@ -1195,13 +1190,7 @@ function ZoomConnectorItem({
           isConnected ? 'bg-mcp/10' : 'bg-surface-muted'
         }`}
       >
-        <div
-          className={`w-6 h-6 rounded flex items-center justify-center ${
-            isConnected ? 'bg-mcp/20' : 'bg-surface-muted'
-          }`}
-        >
-          <Plug className={`w-3.5 h-3.5 ${isConnected ? 'text-mcp' : 'text-text-muted'}`} />
-        </div>
+        <IntegrationAppIcon source={{ connectorId: 'zoom', name: 'Zoom' }} size={24} />
         <div className="flex-1 text-left min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-sm font-medium text-text-primary truncate">

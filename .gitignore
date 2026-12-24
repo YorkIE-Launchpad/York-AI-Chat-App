@@ -110,6 +110,7 @@ website/.vitepress/cache/
 # Screenshots (debug/review)
 *.png
 !src/renderer/assets/*.png
+!src/renderer/assets/**/*.png
 !public/*.png
 !website/public/*.png
 !resources/social-preview.png

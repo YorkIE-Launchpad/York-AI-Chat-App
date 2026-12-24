@@ -11,10 +11,15 @@ describe('WelcomeView as the Today home', () => {
     expect(source).toContain('<TodayBoard matter={matter} hero={hero} />');
   });
 
-  it('uses the rounded composer with an accent focus ring', () => {
+  it('uses the rounded composer with shared composer-shell focus styles', () => {
     const source = fs.readFileSync(welcomeViewPath, 'utf8');
     expect(source).toContain('rounded-[14px]');
-    expect(source).toContain('focus-within:ring-accent/15');
+    expect(source).toContain('composer-shell');
+    const globals = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/renderer/styles/globals.css'),
+      'utf8'
+    );
+    expect(globals).toContain('.composer-shell:focus-within');
   });
 
   it('includes an inline model selector on the welcome composer', () => {
