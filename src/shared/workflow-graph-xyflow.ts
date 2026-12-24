@@ -3,6 +3,7 @@
  * Renderer maps these onto @xyflow/react Node/Edge types.
  */
 
+import type { WorkflowGraphValidationSeverity } from './workflow-graph-validation';
 import type {
   WorkflowEdge,
   WorkflowGraph,
@@ -34,6 +35,8 @@ export interface FlowCanvasNodeData {
   summary: string;
   /** Optional live run status for overlay. */
   runStatus?: WorkflowRunStepStatus;
+  /** Inline lint from shared graph validation. */
+  validationSeverity?: WorkflowGraphValidationSeverity;
   [key: string]: unknown;
 }
 
@@ -52,8 +55,8 @@ export interface FlowCanvasGraph {
 
 const LAYOUT_ORIGIN_X = 40;
 const LAYOUT_ORIGIN_Y = 80;
-const LAYOUT_GAP_X = 220;
-const LAYOUT_GAP_Y = 120;
+const LAYOUT_GAP_X = 196;
+const LAYOUT_GAP_Y = 96;
 
 function nodeSummary(node: WorkflowNode): string {
   switch (node.type) {
@@ -86,9 +89,35 @@ function nodeSummary(node: WorkflowNode): string {
   }
 }
 
+function parseCanvasCoord(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
 /** True when a node is missing canvas coordinates. */
 export function graphNeedsAutoLayout(graph: WorkflowGraph): boolean {
-  return graph.nodes.some((n) => n.x == null || n.y == null || Number.isNaN(n.x) || Number.isNaN(n.y));
+  return graph.nodes.some((n) => parseCanvasCoord(n.x) == null || parseCanvasCoord(n.y) == null);
+}
+
+/** Stable key when nodes/edges change — not when positions change (avoids viewport refit on drag). */
+export function graphStructureSignature(graph: WorkflowGraph): string {
+  const nodePart = graph.nodes.map((n) => `${n.id}:${n.type}`).join(',');
+  const edgePart = graph.edges.map((e) => `${e.from}>${e.to}`).join(',');
+  return `${graph.nodes.length}/${graph.edges.length}|${nodePart}|${edgePart}`;
+}
+
+/** Stable key for re-syncing the canvas when structure or layout changes. */
+export function graphLayoutSignature(graph: WorkflowGraph): string {
+  const laidOut = ensureGraphPositions(graph);
+  const nodePart = laidOut.nodes
+    .map((n) => `${n.id}@${parseCanvasCoord(n.x) ?? 'x'}:${parseCanvasCoord(n.y) ?? 'y'}`)
+    .join(',');
+  const edgePart = laidOut.edges.map((e) => `${e.from}>${e.to}`).join(',');
+  return `${laidOut.nodes.length}/${laidOut.edges.length}|${nodePart}|${edgePart}`;
 }
 
 /**
@@ -97,8 +126,7 @@ export function graphNeedsAutoLayout(graph: WorkflowGraph): boolean {
  */
 export function autoLayoutLinear(graph: WorkflowGraph): WorkflowGraph {
   const order = topologicalOrder(graph);
-  const orderedIds =
-    order.length === graph.nodes.length ? order : graph.nodes.map((n) => n.id);
+  const orderedIds = order.length === graph.nodes.length ? order : graph.nodes.map((n) => n.id);
 
   // Layer by longest path from sources for slight fan-out vertical spread
   const indegree = new Map<string, number>();
@@ -141,8 +169,8 @@ export function autoLayoutLinear(graph: WorkflowGraph): WorkflowGraph {
       const pos = positions.get(n.id);
       return {
         ...n,
-        x: n.x != null && !Number.isNaN(n.x) ? n.x : pos?.x ?? LAYOUT_ORIGIN_X,
-        y: n.y != null && !Number.isNaN(n.y) ? n.y : pos?.y ?? LAYOUT_ORIGIN_Y,
+        x: n.x != null && !Number.isNaN(n.x) ? n.x : (pos?.x ?? LAYOUT_ORIGIN_X),
+        y: n.y != null && !Number.isNaN(n.y) ? n.y : (pos?.y ?? LAYOUT_ORIGIN_Y),
       };
     }),
     edges: graph.edges.map((e) => ({ ...e })),
@@ -160,6 +188,7 @@ export function workflowGraphToFlow(
   options?: {
     selectedNodeId?: string | null;
     stepStatusByNodeId?: Record<string, WorkflowRunStepStatus>;
+    validationSeverityByNodeId?: Record<string, WorkflowGraphValidationSeverity>;
   }
 ): FlowCanvasGraph {
   const laidOut = ensureGraphPositions(graph);
@@ -173,6 +202,7 @@ export function workflowGraphToFlow(
       label: n.label || n.type,
       summary: nodeSummary(n),
       runStatus: options?.stepStatusByNodeId?.[n.id],
+      validationSeverity: options?.validationSeverityByNodeId?.[n.id],
     },
   }));
   const edges: FlowCanvasEdge[] = laidOut.edges.map((e) => ({

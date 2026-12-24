@@ -3,6 +3,7 @@ import {
   autoLayoutLinear,
   ensureGraphPositions,
   flowToWorkflowGraph,
+  graphLayoutSignature,
   graphNeedsAutoLayout,
   workflowGraphToFlow,
 } from '../src/shared/workflow-graph-xyflow';
@@ -19,7 +20,10 @@ import {
   removeNode,
   setNodePosition,
 } from '../src/shared/workflow-graph-edit';
-import { validateWorkflowGraph, WorkflowGraphValidationError } from '../src/main/workflows/workflow-build';
+import {
+  validateWorkflowGraph,
+  WorkflowGraphValidationError,
+} from '../src/main/workflows/workflow-build';
 
 function linearGraph(): WorkflowGraph {
   return {
