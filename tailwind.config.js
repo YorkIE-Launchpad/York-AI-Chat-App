@@ -2,6 +2,10 @@
 const themeColor = (name) =>
   `color-mix(in srgb, var(--color-${name}) calc(<alpha-value> * 100%), transparent)`;
 
+/** Shadcn tokens (--popover, --ring, …) bridged in globals.css; same alpha pattern as York colors. */
+const cssVarColor = (varName) =>
+  `color-mix(in srgb, var(${varName}) calc(<alpha-value> * 100%), transparent)`;
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   darkMode: 'class',
@@ -47,6 +51,31 @@ module.exports = {
         warning: themeColor('warning'),
         error: themeColor('error'),
         info: themeColor('info'),
+        foreground: cssVarColor('--foreground'),
+        popover: {
+          DEFAULT: cssVarColor('--popover'),
+          foreground: cssVarColor('--popover-foreground'),
+        },
+        primary: {
+          DEFAULT: cssVarColor('--primary'),
+          foreground: cssVarColor('--primary-foreground'),
+        },
+        secondary: {
+          DEFAULT: cssVarColor('--secondary'),
+          foreground: cssVarColor('--secondary-foreground'),
+        },
+        muted: {
+          DEFAULT: cssVarColor('--muted'),
+          foreground: cssVarColor('--muted-foreground'),
+        },
+        destructive: {
+          DEFAULT: cssVarColor('--destructive'),
+          foreground: cssVarColor('--destructive-foreground'),
+        },
+        input: cssVarColor('--input'),
+        ring: cssVarColor('--ring'),
+        /** Shadcn focus styles (York accent utilities stay on `accent.*` above). */
+        'accent-foreground': cssVarColor('--accent-foreground'),
       },
       fontFamily: {
         sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
@@ -69,6 +98,7 @@ module.exports = {
       animation: {
         'fade-in': 'fadeIn 0.2s ease-out',
         'slide-up': 'slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+        'slide-in-right': 'slideInRight 0.24s cubic-bezier(0.16, 1, 0.3, 1)',
         'spin-slow': 'spin 2s linear infinite',
         'expand': 'expand 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
         'tooltip-in': 'tooltipIn 0.15s cubic-bezier(0.16, 1, 0.3, 1)',
@@ -80,12 +110,12 @@ module.exports = {
           '100%': { opacity: '1' },
         },
         tooltipIn: {
-          '0%': { opacity: '0', transform: 'scale(0.95)' },
-          '100%': { opacity: '1', transform: 'scale(1)' },
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
         },
         tooltipOut: {
-          '0%': { opacity: '1', transform: 'scale(1)' },
-          '100%': { opacity: '0', transform: 'scale(0.95)' },
+          '0%': { opacity: '1' },
+          '100%': { opacity: '0' },
         },
         slideUp: {
           '0%': { opacity: '0', transform: 'translateY(8px)' },
@@ -98,5 +128,11 @@ module.exports = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    require('tailwindcss-animate'),
+    require('tailwindcss/plugin')(({ addVariant }) => {
+      addVariant('data-open', '&[data-open]:not([data-open="false"])');
+      addVariant('data-closed', '&[data-closed]:not([data-closed="false"])');
+    }),
+  ],
 }
