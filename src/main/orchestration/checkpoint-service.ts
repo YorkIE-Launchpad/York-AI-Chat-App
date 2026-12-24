@@ -37,6 +37,18 @@ export class CheckpointService {
     return run;
   }
 
+  startRunExclusive(
+    input: CheckpointStartInput & { sourceId: string; kind: CheckpointRun['kind'] }
+  ): { ok: true; run: CheckpointRun } | { ok: false; active: CheckpointRun } {
+    const result = this.store.startRunExclusive(input);
+    if (result.ok) {
+      log(
+        `[Checkpoint] Started ${result.run.kind} run ${result.run.id} step=${result.run.stepId} (exclusive)`
+      );
+    }
+    return result;
+  }
+
   checkpoint(
     id: string,
     stepId: string,
@@ -55,8 +67,8 @@ export class CheckpointService {
     return this.store.cancel(id);
   }
 
-  resume(id: string): CheckpointRun | null {
-    return this.store.resume(id);
+  resume(id: string, stepId?: string): CheckpointRun | null {
+    return this.store.resume(id, stepId);
   }
 
   get(id: string): CheckpointRun | null {
@@ -71,11 +83,7 @@ export class CheckpointService {
     return this.store.listByKind(kind, limit);
   }
 
-  listBySource(
-    sourceId: string,
-    kind?: CheckpointRun['kind'],
-    limit?: number
-  ): CheckpointRun[] {
+  listBySource(sourceId: string, kind?: CheckpointRun['kind'], limit?: number): CheckpointRun[] {
     return this.store.listBySource(sourceId, kind, limit);
   }
 
@@ -89,6 +97,10 @@ export class CheckpointService {
 
   findActiveForSource(sourceId: string, kind?: CheckpointRun['kind']): CheckpointRun | null {
     return this.store.findActiveForSource(sourceId, kind);
+  }
+
+  findActiveWorkflowRunForAgentSession(agentSessionId: string): CheckpointRun | null {
+    return this.store.findActiveWorkflowRunForAgentSession(agentSessionId);
   }
 
   /**

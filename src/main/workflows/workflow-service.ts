@@ -15,22 +15,54 @@ import type {
   WorkflowTriggerKind,
 } from '../../shared/workflows';
 import {
+  buildInitialRunSteps,
   buildWorkflowTitle,
   createEmptyWorkflowGraph,
   defaultWorkflowInputFields,
+  getWorkflowRunSteps,
   normalizeWorkflowBinding,
 } from '../../shared/workflows';
 import { patchWorkflowTrigger, updateNodeFields } from '../../shared/workflow-graph-edit';
 import {
   buildWorkflowFromDescriptionAsync,
   buildWorkflowFromGraphInput,
+  getChannelTriggerConfig,
   getCronTriggerConfig,
   validateWorkflowGraph,
   WorkflowGraphValidationError,
 } from './workflow-build';
+import type { WorkflowChannelTriggerService } from './workflow-channel-trigger';
+import { computeNextCronRunAt } from '../../shared/workflow-schedule-time';
 import { WorkflowStore, type WorkflowUpdateFields } from './workflow-store';
 import { WorkflowExecutor, type WorkflowExecutorApi } from './workflow-executor';
+import {
+  assertWorkflowRunnableTriggers,
+  assessWorkflowResume,
+  assessWorkflowRetryFromStep,
+  cloneWorkflowGraph,
+  payloadAfterRetryFrom,
+  resetWorkflowStepsFrom,
+  type WorkflowRunStartResult,
+} from '../../shared/workflow-run';
+import { markStrictRemoteSession } from '../config/permission-rules-store';
+import { workflowPermissionSessionId } from './workflow-tool-step';
 import { log, logWarn } from '../utils/logger';
+import type { WorkflowSlackTriggerContext } from '../../shared/workflow-slack';
+import type { Message } from '../../renderer/types';
+import {
+  applySessionCaptureLlmPolish,
+  buildSessionCaptureFromMessages,
+  sessionCapturePreviewFromBuild,
+  type SessionCaptureLlmPolish,
+  type SessionCapturePreview,
+  type WorkflowCaptureToolRef,
+  sessionCaptureNeedsDefaultApproval,
+} from '../../shared/workflow-session-capture';
+import { polishSessionCaptureWithLlm } from './workflow-session-capture-llm';
+
+export const WORKFLOW_DRAFT_RUN_CONFIRM_CODE = 'DRAFT_RUN_CONFIRM';
+
+export type { WorkflowRunStartResult };
 
 export interface WorkflowScheduleBridge {
   /** Create or update a schedule that runs this workflow id; return task id. */
@@ -133,6 +165,7 @@ export class WorkflowService {
   private readonly store: WorkflowStore;
   private executor: WorkflowExecutor | null = null;
   private scheduleBridge: WorkflowScheduleBridge | null = null;
+  private channelTriggers: WorkflowChannelTriggerService | null = null;
   private titleResolver: WorkflowTitleResolver | null = null;
   /** Workflow the Automations panel has open, or the last one authored in chat. */
   private focusedId: string | null = null;
@@ -151,6 +184,10 @@ export class WorkflowService {
 
   setScheduleBridge(bridge: WorkflowScheduleBridge | null): void {
     this.scheduleBridge = bridge;
+  }
+
+  setChannelTriggerService(service: WorkflowChannelTriggerService | null): void {
+    this.channelTriggers = service;
   }
 
   setTitleResolver(resolver: WorkflowTitleResolver | null): void {
@@ -220,6 +257,9 @@ export class WorkflowService {
   create(input: WorkflowDefinitionInput): WorkflowDefinition {
     validateWorkflowGraph(input.graph);
     this.assertApprovalGates(input.graph);
+    if ((input.status || 'draft') === 'enabled') {
+      assertWorkflowRunnableTriggers(input.graph);
+    }
     const created = this.store.create(
       applyBindingToInput({ ...input, status: input.status || 'draft' })
     );
@@ -227,19 +267,36 @@ export class WorkflowService {
       void this.syncScheduleForWorkflow(created).catch((err) => {
         logWarn('[Workflow] Failed to sync schedule on create', err);
       });
+      void this.syncChannelTriggerForWorkflow(created).catch((err) => {
+        logWarn('[Workflow] Failed to sync channel trigger on create', err);
+      });
     }
     this.focusedId = created.id;
     this.notifyChanged({ id: created.id });
     return created;
   }
 
-  update(id: string, updates: WorkflowUpdateFields): WorkflowDefinition | null {
+  async update(id: string, updates: WorkflowUpdateFields): Promise<WorkflowDefinition | null> {
     const existing = this.store.get(id);
     if (!existing) return null;
 
     if (updates.graph) {
       validateWorkflowGraph(updates.graph);
       this.assertApprovalGates(updates.graph);
+    }
+
+    const nextStatus = updates.status ?? existing.status;
+    const graphForEnable = updates.graph ?? existing.graph;
+    if (nextStatus === 'enabled') {
+      assertWorkflowRunnableTriggers(graphForEnable);
+      if (this.channelTriggers && getChannelTriggerConfig(graphForEnable)) {
+        await this.channelTriggers.assertReadyToEnable({
+          ...existing,
+          ...updates,
+          graph: graphForEnable,
+          status: 'enabled',
+        });
+      }
     }
 
     const next = this.store.update(id, {
@@ -252,6 +309,9 @@ export class WorkflowService {
       void this.syncScheduleForWorkflow(next).catch((err) => {
         logWarn('[Workflow] Failed to sync schedule', err);
       });
+      void this.syncChannelTriggerForWorkflow(next).catch((err) => {
+        logWarn('[Workflow] Failed to sync channel trigger', err);
+      });
     }
     this.notifyChanged({ id: next.id });
     return next;
@@ -259,6 +319,7 @@ export class WorkflowService {
 
   async delete(id: string): Promise<boolean> {
     const existing = this.store.get(id);
+    this.channelTriggers?.removeWorkflow(id);
     if (this.scheduleBridge) {
       try {
         await this.scheduleBridge.removeSchedulesForWorkflow(id, existing?.scheduleTaskId ?? null);
@@ -445,7 +506,7 @@ export class WorkflowService {
       graphChanged = true;
     }
 
-    const updated = this.update(id, {
+    const updated = await this.update(id, {
       ...(graphChanged ? { graph } : {}),
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(description !== undefined ? { description } : {}),
@@ -482,25 +543,139 @@ export class WorkflowService {
     );
   }
 
-  async run(id: string): Promise<{ runId: string; status: string }> {
+  estimateNextCronRun(id: string): number | null {
+    const workflow = this.store.get(id);
+    if (!workflow || workflow.status !== 'enabled') return null;
+    const cron = getCronTriggerConfig(workflow.graph);
+    if (!cron) return null;
+    return computeNextCronRunAt(cron.times, cron.weekdays);
+  }
+
+  async run(
+    id: string,
+    options?: {
+      confirmDraft?: boolean;
+      triggerDedupeKey?: string;
+      triggerSource?: 'manual' | 'schedule' | 'slack_channel';
+      slackTrigger?: WorkflowSlackTriggerContext;
+    }
+  ): Promise<WorkflowRunStartResult> {
     const workflow = this.store.get(id);
     if (!workflow) throw new Error('Workflow not found');
     if (!this.executor) throw new Error('Workflow executor not configured');
     if (workflow.status === 'disabled') throw new Error('Workflow is disabled');
-    return this.executor.startWorkflow(workflow);
+    if (workflow.status === 'draft' && !options?.confirmDraft) {
+      throw new Error(
+        `${WORKFLOW_DRAFT_RUN_CONFIRM_CODE}: Workflow is still a draft. Enable it, or confirm a test run.`
+      );
+    }
+    assertWorkflowRunnableTriggers(workflow.graph);
+    markStrictRemoteSession(workflowPermissionSessionId(workflow.id));
+
+    const exclusive = this.checkpoints.startRunExclusive({
+      kind: 'workflow',
+      stepId: 'trigger',
+      sourceId: workflow.id,
+      title: workflow.name,
+      payload: {
+        workflowId: workflow.id,
+        graphSnapshot: cloneWorkflowGraph(workflow.graph),
+        definitionUpdatedAt: workflow.updatedAt,
+        steps: buildInitialRunSteps(workflow.graph),
+        nodeResults: {},
+        ...(options?.triggerDedupeKey ? { triggerDedupeKey: options.triggerDedupeKey } : {}),
+        ...(options?.triggerSource ? { triggerSource: options.triggerSource } : {}),
+        ...(options?.slackTrigger ? { slackTrigger: options.slackTrigger } : {}),
+      },
+    });
+
+    if (!exclusive.ok) {
+      return {
+        runId: exclusive.active.id,
+        status: exclusive.active.status,
+        alreadyRunning: true,
+      };
+    }
+
+    const graph = cloneWorkflowGraph(workflow.graph);
+    return this.executor.startWorkflow(workflow, {
+      prestartedRunId: exclusive.run.id,
+      executionGraph: graph,
+    });
   }
 
   async resumeRun(runId: string): Promise<{ runId: string; status: string }> {
     if (!this.executor) throw new Error('Workflow executor not configured');
     const run = this.checkpoints.get(runId);
     if (!run || run.kind !== 'workflow') throw new Error('Workflow run not found');
+    const verdict = assessWorkflowResume(run);
+    if (!verdict.ok) throw new Error(verdict.reason);
     const workflowId = String(run.sourceId || run.payload.workflowId || '');
     const workflow = this.store.get(workflowId);
     if (!workflow) throw new Error('Workflow definition missing for run');
+    markStrictRemoteSession(workflowPermissionSessionId(workflow.id));
     return this.executor.startWorkflow(workflow, {
       resumeRunId: runId,
       fromStepId: run.stepId,
+      executionGraph: verdict.graph,
     });
+  }
+
+  async retryRunFromStep(
+    runId: string,
+    fromNodeId: string
+  ): Promise<{ runId: string; status: string }> {
+    if (!this.executor) throw new Error('Workflow executor not configured');
+    const run = this.checkpoints.get(runId);
+    if (!run || run.kind !== 'workflow') throw new Error('Workflow run not found');
+
+    const verdict = assessWorkflowRetryFromStep(run, fromNodeId);
+    if (!verdict.ok) throw new Error(verdict.reason);
+
+    const workflowId = String(run.sourceId || run.payload.workflowId || '');
+    const active = this.checkpoints.findActiveForSource(workflowId, 'workflow');
+    if (active && active.id !== runId) {
+      throw new Error(
+        'Another run is active for this automation. Cancel or wait for it to finish before retrying.'
+      );
+    }
+
+    const priorSteps = getWorkflowRunSteps(run.payload);
+    const resetSteps = resetWorkflowStepsFrom(priorSteps, verdict.order, fromNodeId);
+    let payload = payloadAfterRetryFrom(
+      { ...run.payload, steps: resetSteps },
+      fromNodeId,
+      verdict.order
+    );
+    payload = { ...payload, steps: resetSteps };
+
+    const stepped = this.checkpoints.checkpoint(runId, fromNodeId, payload, 'running');
+    if (!stepped) throw new Error('Failed to prepare run for retry');
+
+    const resumed = this.checkpoints.resume(runId, fromNodeId);
+    if (!resumed) throw new Error('Failed to resume run for retry');
+
+    const workflow = this.store.get(workflowId);
+    if (!workflow) throw new Error('Workflow definition missing for run');
+    markStrictRemoteSession(workflowPermissionSessionId(workflow.id));
+
+    return this.executor.startWorkflow(workflow, {
+      resumeRunId: runId,
+      fromStepId: fromNodeId,
+      executionGraph: verdict.graph,
+    });
+  }
+
+  /** Boot resume gate — skip unsafe legacy runs without mutating them. */
+  async resumeRunAfterBoot(runId: string): Promise<void> {
+    const run = this.checkpoints.get(runId);
+    if (!run || run.kind !== 'workflow') return;
+    const verdict = assessWorkflowResume(run);
+    if (!verdict.ok) {
+      logWarn(`[Workflow] Skipping boot resume for ${runId}: ${verdict.reason}`);
+      return;
+    }
+    await this.resumeRun(runId);
   }
 
   /** Ensure approval nodes always gate; input nodes have usable fields. */
@@ -522,6 +697,96 @@ export class WorkflowService {
 
   emptyGraph(): WorkflowGraph {
     return createEmptyWorkflowGraph();
+  }
+
+  async previewCaptureFromSession(input: {
+    messages: Message[];
+    sessionTitle?: string | null;
+    incognito?: boolean;
+    applyLlmPolish?: boolean;
+    toolCatalog?: WorkflowCaptureToolRef[];
+  }): Promise<SessionCapturePreview> {
+    const built = buildSessionCaptureFromMessages(input.messages, {
+      sessionTitle: input.sessionTitle,
+      incognito: input.incognito,
+      toolCatalog: input.toolCatalog,
+    });
+    let polished = built;
+    const extraWarnings: string[] = [];
+    if (input.applyLlmPolish !== false) {
+      try {
+        const patch = await polishSessionCaptureWithLlm(built, {
+          titleResolver: this.titleResolver,
+        });
+        polished = applySessionCaptureLlmPolish(built, patch);
+        if (patch.warnings?.length) extraWarnings.push(...patch.warnings);
+      } catch (err) {
+        logWarn('[Workflow] Session capture LLM polish failed', err);
+        extraWarnings.push('Title polish unavailable; using deterministic capture.');
+      }
+    }
+    const preview = sessionCapturePreviewFromBuild(polished);
+    return {
+      ...preview,
+      warnings: [...preview.warnings, ...extraWarnings],
+    };
+  }
+
+  async captureFromSession(input: {
+    messages: Message[];
+    sessionTitle?: string | null;
+    incognito?: boolean;
+    binding?: Partial<WorkflowBinding> | null;
+    applyLlmPolish?: boolean;
+    llmPolish?: SessionCaptureLlmPolish | null;
+    toolCatalog?: WorkflowCaptureToolRef[];
+  }): Promise<{ workflow: WorkflowDefinition }> {
+    const built = buildSessionCaptureFromMessages(input.messages, {
+      sessionTitle: input.sessionTitle,
+      incognito: input.incognito,
+      toolCatalog: input.toolCatalog,
+    });
+    let finalBuild = built;
+    if (input.llmPolish) {
+      finalBuild = applySessionCaptureLlmPolish(built, input.llmPolish);
+    } else if (input.applyLlmPolish !== false) {
+      const patch = await polishSessionCaptureWithLlm(built, {
+        titleResolver: this.titleResolver,
+      });
+      finalBuild = applySessionCaptureLlmPolish(built, patch);
+    }
+    const preview = sessionCapturePreviewFromBuild(finalBuild);
+    if (preview.validationErrors.length > 0) {
+      throw new WorkflowGraphValidationError(preview.validationErrors[0]!);
+    }
+    const requireDefaultApproval = sessionCaptureNeedsDefaultApproval(preview.graph);
+    const graphResult = buildWorkflowFromGraphInput({
+      name: preview.name,
+      description: preview.description,
+      graph: preview.graph,
+      requireApproval: requireDefaultApproval,
+    });
+    validateWorkflowGraph(graphResult.input.graph);
+    const { workflow } = this.proposeFromGraph({
+      name: graphResult.input.name,
+      description: graphResult.input.description,
+      graph: graphResult.input.graph,
+      requireApproval: requireDefaultApproval,
+      binding: input.binding,
+    });
+    log(`[Workflow] Captured draft ${workflow.id} from chat session`);
+    return { workflow };
+  }
+
+  private async syncChannelTriggerForWorkflow(workflow: WorkflowDefinition): Promise<void> {
+    if (!this.channelTriggers) return;
+    const channel = getChannelTriggerConfig(workflow.graph);
+    if (workflow.status !== 'enabled' || !channel) {
+      this.channelTriggers.removeWorkflow(workflow.id);
+      return;
+    }
+    await this.channelTriggers.assertReadyToEnable(workflow);
+    await this.channelTriggers.syncWorkflow(workflow);
   }
 
   private async syncScheduleForWorkflow(workflow: WorkflowDefinition): Promise<void> {

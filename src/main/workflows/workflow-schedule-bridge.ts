@@ -1,10 +1,8 @@
 /**
  * Materialize workflow cron triggers into ScheduledTaskManager entries.
  */
-import {
-  formatWorkflowSchedulePrompt,
-  parseWorkflowSchedulePrompt,
-} from '../../shared/workflows';
+import { formatWorkflowSchedulePrompt, parseWorkflowSchedulePrompt } from '../../shared/workflows';
+import { computeNextCronRunAt } from '../../shared/workflow-schedule-time';
 import type {
   ScheduledTask,
   ScheduledTaskManager,
@@ -12,31 +10,6 @@ import type {
   ScheduledTaskWeekday,
 } from '../schedule/scheduled-task-manager';
 import type { WorkflowScheduleBridge } from './workflow-service';
-
-function estimateNextRunAt(times: string[], weekdays: number[], now = Date.now()): number {
-  const sortedTimes = [...times].sort();
-  const daySet = new Set(weekdays);
-  const base = new Date(now);
-  for (let dayOffset = 0; dayOffset < 14; dayOffset++) {
-    const day = new Date(base.getFullYear(), base.getMonth(), base.getDate() + dayOffset);
-    if (daySet.size > 0 && daySet.size < 7 && !daySet.has(day.getDay())) continue;
-    for (const time of sortedTimes) {
-      const [hour, minute] = time.split(':').map(Number);
-      if (!Number.isFinite(hour) || !Number.isFinite(minute)) continue;
-      const candidate = new Date(
-        day.getFullYear(),
-        day.getMonth(),
-        day.getDate(),
-        hour,
-        minute,
-        0,
-        0
-      ).getTime();
-      if (candidate > now) return candidate;
-    }
-  }
-  return now + 60 * 60 * 1000;
-}
 
 function toScheduleConfig(times: string[], weekdays: number[]): ScheduledTaskScheduleConfig {
   const uniqueDays = Array.from(new Set(weekdays))
@@ -94,7 +67,8 @@ export function createWorkflowScheduleBridge(
 
       const prompt = formatWorkflowSchedulePrompt(input.workflowId, input.workflowName);
       const scheduleConfig = toScheduleConfig(input.times, input.weekdays);
-      const nextRunAt = estimateNextRunAt(input.times, input.weekdays);
+      const nextRunAt =
+        computeNextCronRunAt(input.times, input.weekdays) ?? Date.now() + 60 * 60 * 1000;
       const title = `Workflow: ${input.workflowName}`.slice(0, 80);
       const updateFields = {
         title,

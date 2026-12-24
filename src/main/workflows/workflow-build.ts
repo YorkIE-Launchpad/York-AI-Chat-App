@@ -12,9 +12,9 @@ import type {
   WorkflowTriggerNode,
 } from '../../shared/workflows';
 import {
+  hasGraphCycle,
   WORKFLOW_AGENT_STEP_MARKER,
   WORKFLOW_SCHEMA_VERSION,
-  hasGraphCycle,
 } from '../../shared/workflows';
 
 export interface WorkflowBuildResult {
@@ -119,7 +119,10 @@ function stripSchedulePreamble(description: string): string {
     /\b(?:every\s+(?:weekday|day)|on\s+weekdays?|daily|at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b[,:\s]*/gi,
     ' '
   );
-  rest = rest.replace(/^(?:please\s+)?(?:automate|create a workflow(?: that)?|set up(?: a workflow)?(?: that)?|when)\s+/i, '');
+  rest = rest.replace(
+    /^(?:please\s+)?(?:automate|create a workflow(?: that)?|set up(?: a workflow)?(?: that)?|when)\s+/i,
+    ''
+  );
   rest = rest.replace(/\s+/g, ' ').trim();
   return rest || description.trim();
 }
@@ -474,9 +477,7 @@ export function validateWorkflowGraph(graph: WorkflowGraph): void {
         throw new WorkflowGraphValidationError(`Input node ${node.id} needs a prompt.`);
       }
       if (!Array.isArray(node.fields) || node.fields.length === 0) {
-        throw new WorkflowGraphValidationError(
-          `Input node ${node.id} needs at least one field.`
-        );
+        throw new WorkflowGraphValidationError(`Input node ${node.id} needs at least one field.`);
       }
       const keys = new Set<string>();
       for (const field of node.fields) {
@@ -504,9 +505,7 @@ export function validateWorkflowGraph(graph: WorkflowGraph): void {
           );
         }
         if (field.kind === 'choice') {
-          const options = (field.options || [])
-            .map((o) => String(o || '').trim())
-            .filter(Boolean);
+          const options = (field.options || []).map((o) => String(o || '').trim()).filter(Boolean);
           if (options.length < 2) {
             throw new WorkflowGraphValidationError(
               `Input node ${node.id} choice field "${key}" needs at least 2 options.`
@@ -520,9 +519,7 @@ export function validateWorkflowGraph(graph: WorkflowGraph): void {
       }
     } else {
       const unknown = node as WorkflowNode;
-      throw new WorkflowGraphValidationError(
-        `Unknown node type on ${unknown.id}: ${unknown.type}`
-      );
+      throw new WorkflowGraphValidationError(`Unknown node type on ${unknown.id}: ${unknown.type}`);
     }
   }
 
@@ -625,7 +622,8 @@ export function buildWorkflowFromGraphInput(input: {
   validateWorkflowGraph(graph);
 
   const summary = graph.nodes.map((n) => {
-    if (n.type === 'trigger') return `Trigger: ${n.trigger}${n.cron?.times ? ` @ ${n.cron.times.join(',')}` : ''}`;
+    if (n.type === 'trigger')
+      return `Trigger: ${n.trigger}${n.cron?.times ? ` @ ${n.cron.times.join(',')}` : ''}`;
     if (n.type === 'agent') return `Agent: ${n.label}`;
     if (n.type === 'tool') return `Tool: ${n.toolName}`;
     if (n.type === 'approval') return 'Approval: gate';
@@ -656,4 +654,14 @@ export function getCronTriggerConfig(graph: WorkflowGraph): {
   const weekdays = trigger.cron?.weekdays || [1, 2, 3, 4, 5];
   if (!times.length) return null;
   return { times, weekdays };
+}
+
+export function getChannelTriggerConfig(graph: WorkflowGraph): {
+  channelRef: string;
+} | null {
+  const trigger = graph.nodes.find((n) => n.type === 'trigger');
+  if (!trigger || trigger.type !== 'trigger' || trigger.trigger !== 'channel') return null;
+  const channelRef = trigger.channel?.trim() || '';
+  if (!channelRef) return null;
+  return { channelRef };
 }

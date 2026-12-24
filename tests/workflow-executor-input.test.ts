@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CheckpointPayload, CheckpointRun, CheckpointRunStatus } from '../src/shared/orchestration';
+import type {
+  CheckpointPayload,
+  CheckpointRun,
+  CheckpointRunStatus,
+} from '../src/shared/orchestration';
 import type { WorkflowDefinition } from '../src/shared/workflows';
 import { WORKFLOW_SCHEMA_VERSION } from '../src/shared/workflows';
 import {
@@ -99,9 +103,7 @@ function definition(): WorkflowDefinition {
           type: 'input',
           label: 'Collect',
           prompt: 'What project should we use?',
-          fields: [
-            { key: 'project', label: 'Project', kind: 'text', required: true },
-          ],
+          fields: [{ key: 'project', label: 'Project', kind: 'text', required: true }],
         },
         {
           id: 'agent_1',
@@ -139,6 +141,7 @@ describe('WorkflowExecutor input steps', () => {
 
     const api: WorkflowExecutorApi = {
       runAgentStep,
+      runToolStep: vi.fn(),
       requestApproval: async () => 'allow',
       requestUserInput: async () => ({
         kind: 'submitted',
@@ -157,9 +160,10 @@ describe('WorkflowExecutor input steps', () => {
 
     const run = checkpoints.get(result.runId);
     const steps = Array.isArray(run?.payload.steps) ? run!.payload.steps : [];
-    const inputStep = steps.find(
-      (s: { nodeId?: string }) => s.nodeId === 'input_1'
-    ) as { status?: string; output?: { answers?: Record<string, string> } };
+    const inputStep = steps.find((s: { nodeId?: string }) => s.nodeId === 'input_1') as {
+      status?: string;
+      output?: { answers?: Record<string, string> };
+    };
     expect(inputStep?.status).toBe('success');
     expect(inputStep?.output?.answers?.project).toBe('Acme Corp');
   });
