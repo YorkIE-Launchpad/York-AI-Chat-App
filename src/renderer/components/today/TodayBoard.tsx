@@ -22,6 +22,7 @@ import { TodayRail } from './TodayRail';
 import { relativeAgo } from './today-format';
 import type { MatterToday } from './useMatterToday';
 import { TooltipButton } from '../ui/Tooltip';
+import { TodayDetailDrawer } from './TodayDetailDrawer';
 
 type TodayTab = 'needs' | 'meetings' | 'opportunities';
 type SeverityFilter = Extract<MatterSeverity, 'critical' | 'warning' | 'healthy'>;
@@ -89,7 +90,7 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
     requestAnimationFrame(() => {
       const row = rowRefs.current.get(id);
       if (!row) return;
-      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      row.scrollIntoView({ behavior: 'auto', block: 'nearest' });
       setFlashId(null);
       requestAnimationFrame(() => setFlashId(id));
     });
@@ -100,6 +101,9 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
     const timer = window.setTimeout(() => setFlashId(null), 1300);
     return () => window.clearTimeout(timer);
   }, [flashId]);
+
+  const selectedItemId = drawer?.kind === 'item' ? drawer.id : null;
+  const selectedMeetingId = drawer?.kind === 'meeting' ? drawer.id : null;
 
   // Deep links / notifications / Follow-ups "open source" land here.
   useEffect(() => {
@@ -143,15 +147,6 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
     snapshot.meetings,
     snapshot.meetingsLastFetch,
   ]);
-
-  useEffect(() => {
-    if (!drawer) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawer(null);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [drawer]);
 
   const drawerItem =
     drawer?.kind === 'item' ? (snapshot.items.find((i) => i.id === drawer.id) ?? null) : null;
@@ -229,7 +224,10 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
             hoveredId={hoveredId}
             highlightedIds={highlightedIds}
             onHover={setHoveredId}
-            onSelect={jumpToItem}
+            onSelect={(id) => {
+              jumpToItem(id);
+              setDrawer({ kind: 'item', id });
+            }}
           />
         ) : null}
       </div>
@@ -251,7 +249,7 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
       ) : (
         <div className="mt-8 grid grid-cols-1 gap-7 xl:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0">
-            <div className="tab-row mb-1.5" role="tablist">
+            <div className="tab-row mb-2" role="tablist">
               {(
                 [
                   { id: 'needs', label: t('today.tabs.needs'), count: filteredItems.length },
@@ -276,10 +274,10 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
                   className="tab-row-item"
                 >
                   {item.label}
-                  <span className="text-[11px] font-semibold text-text-muted">{item.count}</span>
+                  <span className="tab-row-count">{item.count}</span>
                 </button>
               ))}
-              <div className="ml-auto flex items-center gap-1 pb-1">
+              <div className="ml-auto flex items-center gap-1 pb-0.5">
                 {tab === 'needs' ? (
                   <>
                     {filterActive ? (
@@ -298,12 +296,8 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
                     ) : null}
                     <Menu
                       items={filterMenu}
-                      trigger={({ toggle, open }) => (
-                        <IconButton
-                          onClick={toggle}
-                          active={open || filterActive}
-                          label={t('today.filter.label')}
-                        >
+                      trigger={({ open }) => (
+                        <IconButton active={open || filterActive} label={t('today.filter.label')}>
                           <Filter className="h-3.5 w-3.5" />
                         </IconButton>
                       )}
@@ -364,7 +358,7 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
                 groups.map((group) => (
                   <section key={group.orbit}>
                     <h3
-                      className={`mb-1.5 mt-[18px] flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.05em] ${
+                      className={`mb-1.5 mt-5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.05em] first:mt-2 ${
                         group.orbit === 'now' ? 'text-error' : 'text-text-muted'
                       }`}
                     >
@@ -379,9 +373,9 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
                           else rowRefs.current.delete(item.id);
                         }}
                         item={item}
-                        highlighted={hoveredId === item.id || flashId === item.id}
+                        selected={selectedItemId === item.id}
+                        flashing={flashId === item.id}
                         tracked={matter.isTracked(item)}
-                        onHover={setHoveredId}
                         onOpenDetail={() => setDrawer({ kind: 'item', id: item.id })}
                         onHandleChat={() => void matter.openItemChat(item)}
                         onSnooze={() => act(item, 'snooze')}
@@ -404,20 +398,19 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
                 fetching={snapshot.meetingsFetching}
                 lastFetch={snapshot.meetingsLastFetch}
                 prepLoadingId={matter.prepLoadingId}
+                selectedId={selectedMeetingId}
                 onRefresh={() => void matter.refreshMeetings()}
                 onOpen={(m) => setDrawer({ kind: 'meeting', id: m.id })}
                 onPrep={(m) => void matter.prepMeeting(m)}
                 onOpenPrep={(m) => setDrawer({ kind: 'meeting', id: m.id, prepFullscreen: true })}
               />
             ) : (
-              <div className="pt-3">
-                <MatterOpportunityList
-                  opportunities={snapshot.opportunities}
-                  enabled={snapshot.settings.opportunities.enabled}
-                  selectedId={drawer?.kind === 'opportunity' ? drawer.id : null}
-                  onSelect={(id) => setDrawer({ kind: 'opportunity', id })}
-                />
-              </div>
+              <MatterOpportunityList
+                opportunities={snapshot.opportunities}
+                enabled={snapshot.settings.opportunities.enabled}
+                selectedId={drawer?.kind === 'opportunity' ? drawer.id : null}
+                onSelect={(id) => setDrawer({ kind: 'opportunity', id })}
+              />
             )}
           </div>
 
@@ -437,65 +430,58 @@ export function TodayBoard({ matter, hero }: TodayBoardProps) {
         </div>
       )}
 
-      {drawer && (drawerItem || drawerMeeting || drawerOpportunity) ? (
-        <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/30 animate-fade-in"
-            aria-label={t('common.close')}
-            onClick={() => setDrawer(null)}
+      <TodayDetailDrawer
+        open={Boolean(drawer && (drawerItem || drawerMeeting || drawerOpportunity))}
+        onClose={() => setDrawer(null)}
+      >
+        {drawerItem ? (
+          <MatterItemDetail
+            item={drawerItem}
+            onClose={() => setDrawer(null)}
+            onDone={() => act(drawerItem, 'done')}
+            onDismiss={(mute) => act(drawerItem, 'dismiss', mute)}
+            onSnooze={() => act(drawerItem, 'snooze')}
+            onPin={() => act(drawerItem, drawerItem.pinned ? 'unpin' : 'pin')}
+            onOpen={() => act(drawerItem, 'open')}
+            onHandleChat={() => void matter.openItemChat(drawerItem)}
+            tracked={matter.isTracked(drawerItem)}
+            onAddToLoops={
+              matter.addToFollowUps ? () => matter.addToFollowUps?.(drawerItem) : undefined
+            }
           />
-          <div className="relative h-full w-full max-w-[460px] overflow-y-auto border-l border-border-subtle bg-background-secondary p-4 shadow-elevated animate-slide-up">
-            {drawerItem ? (
-              <MatterItemDetail
-                item={drawerItem}
-                onClose={() => setDrawer(null)}
-                onDone={() => act(drawerItem, 'done')}
-                onDismiss={(mute) => act(drawerItem, 'dismiss', mute)}
-                onSnooze={() => act(drawerItem, 'snooze')}
-                onPin={() => act(drawerItem, drawerItem.pinned ? 'unpin' : 'pin')}
-                onOpen={() => act(drawerItem, 'open')}
-                onHandleChat={() => void matter.openItemChat(drawerItem)}
-                tracked={matter.isTracked(drawerItem)}
-                onAddToLoops={
-                  matter.addToFollowUps ? () => matter.addToFollowUps?.(drawerItem) : undefined
-                }
-              />
-            ) : drawerMeeting ? (
-              <MatterMeetingDetail
-                meeting={drawerMeeting}
-                onClose={() => setDrawer(null)}
-                onOpen={() => void matter.openMeetingLink(drawerMeeting)}
-                onPrep={() => void matter.prepMeeting(drawerMeeting)}
-                prepLoading={matter.prepLoadingId === drawerMeeting.id}
-                autoPrepFullscreen={drawer.kind === 'meeting' && Boolean(drawer.prepFullscreen)}
-                onAutoPrepFullscreenConsumed={() =>
-                  setDrawer((d) => (d?.kind === 'meeting' ? { ...d, prepFullscreen: false } : d))
-                }
-              />
-            ) : drawerOpportunity ? (
-              <MatterOpportunityDetail
-                opportunity={drawerOpportunity}
-                onClose={() => setDrawer(null)}
-                onDismiss={() => {
-                  void matter.runOpportunityAction(drawerOpportunity, 'dismiss');
-                  setDrawer(null);
-                }}
-                onSnooze={() => {
-                  void matter.runOpportunityAction(drawerOpportunity, 'snooze');
-                  setDrawer(null);
-                }}
-                onOpen={() => void matter.openOpportunitySource(drawerOpportunity)}
-                onChat={() => void matter.openOpportunityChat(drawerOpportunity)}
-                onReported={(next) => {
-                  matter.applySnapshot(next);
-                  setDrawer(null);
-                }}
-              />
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+        ) : drawerMeeting ? (
+          <MatterMeetingDetail
+            meeting={drawerMeeting}
+            onClose={() => setDrawer(null)}
+            onOpen={() => void matter.openMeetingLink(drawerMeeting)}
+            onPrep={() => void matter.prepMeeting(drawerMeeting)}
+            prepLoading={matter.prepLoadingId === drawerMeeting.id}
+            autoPrepFullscreen={drawer?.kind === 'meeting' && Boolean(drawer.prepFullscreen)}
+            onAutoPrepFullscreenConsumed={() =>
+              setDrawer((d) => (d?.kind === 'meeting' ? { ...d, prepFullscreen: false } : d))
+            }
+          />
+        ) : drawerOpportunity ? (
+          <MatterOpportunityDetail
+            opportunity={drawerOpportunity}
+            onClose={() => setDrawer(null)}
+            onDismiss={() => {
+              void matter.runOpportunityAction(drawerOpportunity, 'dismiss');
+              setDrawer(null);
+            }}
+            onSnooze={() => {
+              void matter.runOpportunityAction(drawerOpportunity, 'snooze');
+              setDrawer(null);
+            }}
+            onOpen={() => void matter.openOpportunitySource(drawerOpportunity)}
+            onChat={() => void matter.openOpportunityChat(drawerOpportunity)}
+            onReported={(next) => {
+              matter.applySnapshot(next);
+              setDrawer(null);
+            }}
+          />
+        ) : null}
+      </TodayDetailDrawer>
     </>
   );
 }
@@ -509,7 +495,7 @@ function IconButton({
 }: {
   children: ReactNode;
   label: string;
-  onClick: () => void;
+  onClick?: () => void;
   disabled?: boolean;
   active?: boolean;
 }) {
@@ -519,6 +505,7 @@ function IconButton({
       onClick={onClick}
       disabled={disabled}
       tooltip={label}
+      tooltipHoverOnly
       aria-label={label}
       aria-pressed={active}
       className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors disabled:opacity-40 ${
@@ -659,6 +646,7 @@ function MeetingsPane({
   fetching,
   lastFetch,
   prepLoadingId,
+  selectedId,
   onRefresh,
   onOpen,
   onPrep,
@@ -669,6 +657,7 @@ function MeetingsPane({
   fetching: boolean;
   lastFetch: number | null;
   prepLoadingId: string | null;
+  selectedId: string | null;
   onRefresh: () => void;
   onOpen: (m: MatterMeeting) => void;
   onPrep: (m: MatterMeeting) => void;
@@ -705,7 +694,9 @@ function MeetingsPane({
             <div
               key={m.id}
               onClick={() => onOpen(m)}
-              className="group -mx-3 grid cursor-pointer grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-3 rounded-[10px] p-3 hover:bg-surface"
+              tabIndex={-1}
+              data-selected={selectedId === m.id ? 'true' : undefined}
+              className="today-list-row group"
             >
               <div className="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#1a73e8] text-[11px] font-extrabold text-white">
                 C
@@ -723,10 +714,7 @@ function MeetingsPane({
                   </p>
                 ) : null}
               </div>
-              <div
-                className="flex items-center gap-1.5 opacity-60 transition-opacity group-hover:opacity-100"
-                onClick={(e) => e.stopPropagation()}
-              >
+              <div className="today-list-row-actions" onClick={(e) => e.stopPropagation()}>
                 {hasPrep ? (
                   <button
                     type="button"

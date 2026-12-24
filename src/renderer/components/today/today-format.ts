@@ -35,18 +35,6 @@ export function dueLabel(t: TFunction, dueAt: number | null, now = Date.now()): 
   });
 }
 
-export const SOURCE_TILE: Record<MatterSource, { abbr: string; className: string }> = {
-  gmail: { abbr: 'M', className: 'bg-[#c5221f] text-white' },
-  slack: { abbr: 'S', className: 'bg-[#4a154b] text-white' },
-  jira: { abbr: 'J', className: 'bg-[#0c66e4] text-white' },
-  calendar: { abbr: 'C', className: 'bg-[#1a73e8] text-white' },
-  meeting: { abbr: 'Z', className: 'bg-[#0b5cff] text-white' },
-  drive: { abbr: 'D', className: 'bg-[#3c6e47] text-white' },
-  hub: { abbr: 'H', className: 'bg-[#00876a] text-white' },
-  launchpad: { abbr: 'L', className: 'bg-[#0f766e] text-white' },
-  fused: { abbr: 'Y', className: 'bg-surface-raised text-accent-text' },
-};
-
 export function sourceName(t: TFunction, source: MatterSource): string {
   return t(`today.source.${source}`);
 }

@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MatterItem, MatterOrbit, MatterSource } from '../../../shared/matter';
+import { integrationBrandForMatterSource } from '../../../shared/integration-app-icon';
+import { integrationBrandIconSrc } from '../integrations/IntegrationAppIcon';
+import { sourceName } from './today-format';
 
 /** Ring = orbit (same groups as the list), slice = source, stroke = severity. */
 const ORBIT_R: Record<MatterOrbit, number> = { now: 58, today: 92, week: 122, watching: 148 };
@@ -9,15 +12,14 @@ const ORBITS: MatterOrbit[] = ['now', 'today', 'week', 'watching'];
 
 export type RadarSliceId = 'gmail' | 'slack' | 'jira' | 'hub' | 'meetings' | 'drive';
 
-export const RADAR_SLICES: Array<{ id: RadarSliceId; label: string; abbr: string; color: string }> =
-  [
-    { id: 'gmail', label: 'Gmail', abbr: 'M', color: '#c5221f' },
-    { id: 'slack', label: 'Slack', abbr: 'S', color: '#4a154b' },
-    { id: 'jira', label: 'Jira', abbr: 'J', color: '#0c66e4' },
-    { id: 'hub', label: 'Hub', abbr: 'H', color: '#00876a' },
-    { id: 'meetings', label: 'Meetings', abbr: 'C', color: '#1a73e8' },
-    { id: 'drive', label: 'Drive', abbr: 'D', color: '#3c6e47' },
-  ];
+export const RADAR_SLICES: Array<{ id: RadarSliceId; label: string }> = [
+  { id: 'gmail', label: 'Gmail' },
+  { id: 'slack', label: 'Slack' },
+  { id: 'jira', label: 'Jira' },
+  { id: 'hub', label: 'Hub' },
+  { id: 'meetings', label: 'Meetings' },
+  { id: 'drive', label: 'Drive' },
+];
 
 const SEVERITY_STROKE: Record<string, string> = {
   critical: '#f26d5b',
@@ -85,8 +87,7 @@ export function TodayRadar({
       x: number;
       y: number;
       size: number;
-      color: string;
-      abbr: string;
+      iconSrc: string;
     }> = [];
     const overflow: Array<{ key: string; x: number; y: number; count: number; first: MatterItem }> =
       [];
@@ -96,9 +97,8 @@ export function TodayRadar({
       const sliceIndex = RADAR_SLICES.findIndex(
         (s) => s.id === radarSliceForSource(list[0].source)
       );
-      const slice = RADAR_SLICES[sliceIndex];
       const center = sliceIndex * SLICE_DEG + SLICE_DEG / 2;
-      const size = orbit === 'watching' ? 9 : 11;
+      const size = orbit === 'watching' ? 12 : 14;
       // Up to two lanes per ring; each lane holds as many blips as fit in the slice arc.
       const arcDeg = SLICE_DEG - 10;
       const pitch = size * 2 + 3;
@@ -127,8 +127,7 @@ export function TodayRadar({
             x,
             y,
             size: item.severity === 'critical' ? size + 2 : size,
-            color: slice.color,
-            abbr: slice.abbr,
+            iconSrc: integrationBrandIconSrc(integrationBrandForMatterSource(item.source)),
           });
         });
         return positions[slots - 1];
@@ -292,17 +291,31 @@ export function TodayRadar({
                   strokeWidth="2"
                 />
               ) : null}
+              <clipPath id={`today-radar-clip-${blip.item.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`}>
+                <circle
+                  cx={blip.x}
+                  cy={blip.y}
+                  r={Math.max(4, (active ? blip.size + 2 : blip.size) - 1.5)}
+                />
+              </clipPath>
               <circle
                 cx={blip.x}
                 cy={blip.y}
                 r={active ? blip.size + 2 : blip.size}
-                fill={blip.color}
+                fill="#ffffff"
                 stroke={stroke}
                 strokeWidth="2.5"
               />
-              <text x={blip.x} y={blip.y + 3.2} textAnchor="middle" className="today-radar-blip-t">
-                {blip.abbr}
-              </text>
+              <image
+                href={blip.iconSrc}
+                x={blip.x - blip.size + 2}
+                y={blip.y - blip.size + 2}
+                width={(blip.size - 2) * 2}
+                height={(blip.size - 2) * 2}
+                clipPath={`url(#today-radar-clip-${blip.item.id.replace(/[^a-zA-Z0-9_-]/g, '_')})`}
+                preserveAspectRatio="xMidYMid meet"
+                pointerEvents="none"
+              />
             </g>
           );
         })}
@@ -311,7 +324,12 @@ export function TodayRadar({
         {hovered ? (
           <>
             <b className="block font-semibold text-text-primary">{hovered.title}</b>
-            <span className="line-clamp-2">{hovered.whyItMatters || hovered.summary}</span>
+            <span className="line-clamp-2">
+              {sourceName(t, hovered.source)}
+              {hovered.whyItMatters || hovered.summary
+                ? ` · ${hovered.whyItMatters || hovered.summary}`
+                : ''}
+            </span>
           </>
         ) : (
           <>
