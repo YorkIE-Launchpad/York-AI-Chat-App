@@ -1,29 +1,45 @@
 /**
  * Durable checkpoint run list (M3) — resume/cancel.
- * Includes OpenHuman-style aggregate “All workflow runs” section.
+ * `full`: workflow runs + all non-workflow checkpoints (Settings).
+ * `schedule-automations`: schedule-kind checkpoints only (Automations → Scheduled).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { CheckpointRun } from '../../../shared/orchestration';
 import type { WorkflowRunSummary } from '../../../shared/workflows';
+import {
+  DurableCheckpointRunsList,
+  ScheduleRunHistoryPanel,
+} from '../schedules/DurableCheckpointRunsList';
 import { WorkflowRunInspector } from '../workflows/WorkflowRunInspector';
 import { WorkflowRunsList } from '../workflows/WorkflowRunsList';
 import { useWorkflowRunsLiveRefresh } from '../workflows/useWorkflowRunsLiveRefresh';
+import { cn } from '../../lib/cn';
 import {
-  runDisplayStatus,
-  runStatusLabel,
-} from '../workflows/WorkflowRunStatus';
+  workflowInsetClass,
+  workflowMetaTextClass,
+  workflowSectionLabelClass,
+} from '../workflows/workflowUi';
 import { SettingsContentSection } from './shared';
 
-export function SettingsCheckpoints() {
+export type SettingsCheckpointsScope = 'full' | 'schedule-automations';
+
+export function SettingsCheckpoints({ scope = 'full' }: { scope?: SettingsCheckpointsScope }) {
+  const scheduleOnly = scope === 'schedule-automations';
   const [runs, setRuns] = useState<CheckpointRun[]>([]);
   const [workflowRuns, setWorkflowRuns] = useState<WorkflowRunSummary[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!window.electronAPI?.checkpoints) return;
-    setRuns(await window.electronAPI.checkpoints.list(40));
+    setRefreshing(true);
+    try {
+      setRuns(await window.electronAPI.checkpoints.list(40));
+    } finally {
+      setRefreshing(false);
+    }
   }, []);
 
   const refreshWorkflowRuns = useCallback(async () => {
@@ -36,13 +52,10 @@ export function SettingsCheckpoints() {
 
   useEffect(() => {
     void refresh();
-    void refreshWorkflowRuns();
-  }, [refresh, refreshWorkflowRuns]);
+    if (!scheduleOnly) void refreshWorkflowRuns();
+  }, [refresh, refreshWorkflowRuns, scheduleOnly]);
 
-  const workflowCheckpointRuns = useMemo(
-    () => workflowRuns.map((w) => w.run),
-    [workflowRuns]
-  );
+  const workflowCheckpointRuns = useMemo(() => workflowRuns.map((w) => w.run), [workflowRuns]);
   const nameByRunId = useMemo(() => {
     const map = new Map<string, string>();
     for (const item of workflowRuns) {
@@ -51,23 +64,22 @@ export function SettingsCheckpoints() {
     return map;
   }, [workflowRuns]);
 
-  useWorkflowRunsLiveRefresh(workflowCheckpointRuns, () => {
-    void refreshWorkflowRuns();
+  const scheduleRuns = useMemo(() => runs.filter((r) => r.kind === 'schedule'), [runs]);
+  const otherRuns = useMemo(() => runs.filter((r) => r.kind !== 'workflow'), [runs]);
+
+  useWorkflowRunsLiveRefresh(scheduleOnly ? scheduleRuns : workflowCheckpointRuns, () => {
+    if (!scheduleOnly) void refreshWorkflowRuns();
     void refresh();
   });
 
-  // Also live-refresh non-workflow checkpoints that are active
-  useWorkflowRunsLiveRefresh(
-    runs.filter((r) => r.kind !== 'workflow'),
-    refresh
-  );
+  useWorkflowRunsLiveRefresh(scheduleOnly ? [] : otherRuns, refresh);
 
   const resume = async (id: string) => {
     try {
       await window.electronAPI.checkpoints.resume(id);
       setStatus(`Resumed ${id.slice(0, 8)}…`);
       await refresh();
-      await refreshWorkflowRuns();
+      if (!scheduleOnly) await refreshWorkflowRuns();
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
     }
@@ -77,10 +89,21 @@ export function SettingsCheckpoints() {
     await window.electronAPI.checkpoints.cancel(id);
     setStatus(`Cancelled ${id.slice(0, 8)}…`);
     await refresh();
-    await refreshWorkflowRuns();
+    if (!scheduleOnly) await refreshWorkflowRuns();
   };
 
-  const otherRuns = runs.filter((r) => r.kind !== 'workflow');
+  if (scheduleOnly) {
+    return (
+      <ScheduleRunHistoryPanel
+        runs={scheduleRuns}
+        onRefresh={() => void refresh()}
+        onResume={(id) => void resume(id)}
+        onCancel={(id) => void cancel(id)}
+        statusMessage={status}
+        refreshing={refreshing}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -107,72 +130,39 @@ export function SettingsCheckpoints() {
         />
       </SettingsContentSection>
 
-      <SettingsContentSection
-        title="Durable runs"
-        description="Checkpointed goal ticks, schedule fires, and other long-running work. Resume after restart or cancel stuck work."
-      >
-        <div className="mb-2 flex justify-end">
+      <div className="space-y-2">
+        <div>
+          <p className={workflowSectionLabelClass}>Durable runs</p>
+          <p className={cn('mt-0.5', workflowMetaTextClass)}>
+            Checkpointed goal ticks, schedule fires, and other long-running work. Resume after
+            restart or cancel stuck work.
+          </p>
+        </div>
+        <div className="flex justify-end">
           <button
             type="button"
             onClick={() => void refresh()}
-            className="rounded-md border border-border px-2 py-1 text-xs hover:bg-surface-hover"
+            className="inline-flex items-center gap-1.5 rounded-lg p-1 text-xs text-text-muted hover:bg-surface-hover hover:text-text-primary"
           >
+            <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
             Refresh
           </button>
         </div>
-        <div className="space-y-2">
-          {otherRuns.length === 0 ? (
-            <p className="text-sm text-text-muted">No non-workflow checkpoint runs yet.</p>
-          ) : (
-            otherRuns.map((run) => (
-              <div
-                key={run.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-muted px-3 py-2 text-sm"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-text-primary">
-                    {run.title || run.kind} · {runStatusLabel(runDisplayStatus(run.status))}
-                  </p>
-                  <p className="truncate text-[11px] text-text-muted">
-                    {run.kind} · step {run.stepId} · {new Date(run.updatedAt).toLocaleString()}
-                  </p>
-                  {run.stuckSummary && (
-                    <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
-                      {run.stuckSummary}
-                    </p>
-                  )}
-                </div>
-                <div className="flex gap-1">
-                  {(run.status === 'running' ||
-                    run.status === 'paused_for_approval' ||
-                    run.status === 'paused_for_input' ||
-                    run.status === 'stuck') && (
-                    <button
-                      type="button"
-                      onClick={() => void resume(run.id)}
-                      className="rounded-md bg-accent px-2 py-1 text-xs text-white"
-                    >
-                      Resume
-                    </button>
-                  )}
-                  {run.status !== 'completed' &&
-                    run.status !== 'cancelled' &&
-                    run.status !== 'failed' && (
-                      <button
-                        type="button"
-                        onClick={() => void cancel(run.id)}
-                        className="rounded-md border border-border px-2 py-1 text-xs"
-                      >
-                        Cancel
-                      </button>
-                    )}
-                </div>
-              </div>
-            ))
-          )}
+        <div className={cn(workflowInsetClass, 'max-h-80 overflow-y-auto p-2')}>
+          <DurableCheckpointRunsList
+            runs={otherRuns}
+            showKind
+            emptyLabel="No non-workflow checkpoint runs yet."
+            onResume={(id) => void resume(id)}
+            onCancel={(id) => void cancel(id)}
+          />
         </div>
-        {status && <p className="mt-2 text-xs text-text-muted">{status}</p>}
-      </SettingsContentSection>
+        {status ? (
+          <p className={cn(workflowMetaTextClass, 'px-0.5')} role="status">
+            {status}
+          </p>
+        ) : null}
+      </div>
 
       <WorkflowRunInspector
         runId={selectedRunId}
