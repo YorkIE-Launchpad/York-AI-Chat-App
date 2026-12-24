@@ -77,7 +77,9 @@ export function WorkflowsPage({ onClose }: WorkflowsPageProps) {
             {viewed.has('workflows') ? <WorkflowsWorkspace /> : null}
           </div>
           <div className={tab === 'schedules' ? '' : 'hidden'}>
-            {viewed.has('schedules') ? <SettingsSchedule isActive={tab === 'schedules'} /> : null}
+            {viewed.has('schedules') ? (
+              <SettingsSchedule isActive={tab === 'schedules'} variant="automations" />
+            ) : null}
           </div>
         </div>
       </div>

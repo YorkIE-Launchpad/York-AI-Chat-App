@@ -1,10 +1,8 @@
 /**
  * Editable WorkflowGraph canvas (OpenHuman FlowCanvas-aligned, York node kinds).
  */
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
-  Background,
-  BackgroundVariant,
   Controls,
   ReactFlow,
   ReactFlowProvider,
@@ -12,7 +10,9 @@ import {
   applyEdgeChanges,
   applyNodeChanges,
   useEdgesState,
+  useNodesInitialized,
   useNodesState,
+  useReactFlow,
   type Connection,
   type Edge,
   type EdgeChange,
@@ -25,6 +25,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import './workflowCanvas.css';
 
+import type { WorkflowGraphValidationSeverity } from '../../../../shared/workflow-graph-validation';
 import type {
   WorkflowGraph,
   WorkflowNodeType,
@@ -32,6 +33,8 @@ import type {
   WorkflowRunStepStatus,
 } from '../../../../shared/workflows';
 import {
+  graphLayoutSignature,
+  graphStructureSignature,
   workflowGraphToFlow,
   type FlowCanvasNodeData,
 } from '../../../../shared/workflow-graph-xyflow';
@@ -43,6 +46,15 @@ import {
   setNodePosition,
 } from '../../../../shared/workflow-graph-edit';
 import { NodePalette } from './NodePalette';
+import {
+  nodeDragExceededClickThreshold,
+  shouldOpenStepInspectorAfterNodeGesture,
+} from './workflowCanvasInteraction';
+import {
+  PROGRAMMATIC_VIEWPORT_LOCK_GRACE_MS,
+  shouldAutoFitViewportOnCanvasResize,
+  shouldRecordUserViewportLock,
+} from './workflowCanvasViewport';
 import { WorkflowFlowNode, type WorkflowFlowNodeType } from './WorkflowFlowNode';
 
 const nodeTypes = { workflow: WorkflowFlowNode };
@@ -61,11 +73,13 @@ function stepsToStatusMap(
 function flowNodesFromGraph(
   graph: WorkflowGraph,
   selectedNodeId: string | null | undefined,
-  steps: WorkflowRunStep[] | undefined
+  steps: WorkflowRunStep[] | undefined,
+  validationSeverityByNodeId?: Record<string, WorkflowGraphValidationSeverity>
 ): Node<FlowCanvasNodeData>[] {
   const flow = workflowGraphToFlow(graph, {
     selectedNodeId,
     stepStatusByNodeId: stepsToStatusMap(steps),
+    validationSeverityByNodeId,
   });
   return flow.nodes.map((n) => ({
     id: n.id,
@@ -91,6 +105,7 @@ function CanvasInner({
   graph,
   selectedNodeId,
   runSteps,
+  validationSeverityByNodeId,
   editable,
   busy,
   onSelectNode,
@@ -100,6 +115,7 @@ function CanvasInner({
   graph: WorkflowGraph;
   selectedNodeId?: string | null;
   runSteps?: WorkflowRunStep[];
+  validationSeverityByNodeId?: Record<string, WorkflowGraphValidationSeverity>;
   editable?: boolean;
   busy?: boolean;
   onSelectNode: (id: string | null) => void;
@@ -108,17 +124,128 @@ function CanvasInner({
 }) {
   const graphRef = useRef(graph);
   graphRef.current = graph;
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const layoutSignature = useMemo(() => graphLayoutSignature(graph), [graph]);
+  const structureSignature = useMemo(() => graphStructureSignature(graph), [graph]);
+  const { fitView } = useReactFlow();
+  const nodesInitialized = useNodesInitialized();
+  const lastFitSignatureRef = useRef<string | null>(null);
+  /** User panned/zoomed — do not clobber framing on container resize. */
+  const userViewportLockedRef = useRef(false);
+  const suppressViewportLockRef = useRef(false);
+  const ignoreUserGesturesUntilMsRef = useRef(0);
+  const nodeDragGestureRef = useRef<{
+    nodeId: string | null;
+    startX: number;
+    startY: number;
+    exceeded: boolean;
+  }>({ nodeId: null, startX: 0, startY: 0, exceeded: false });
 
   const [nodes, setNodes] = useNodesState<WorkflowFlowNodeType>(
-    flowNodesFromGraph(graph, selectedNodeId, runSteps) as WorkflowFlowNodeType[]
+    flowNodesFromGraph(
+      graph,
+      selectedNodeId,
+      runSteps,
+      validationSeverityByNodeId
+    ) as WorkflowFlowNodeType[]
   );
   const [edges, setEdges] = useEdgesState(flowEdgesFromGraph(graph));
 
-  // Sync external graph / selection / run status into React Flow
   useEffect(() => {
-    setNodes(flowNodesFromGraph(graph, selectedNodeId, runSteps) as WorkflowFlowNodeType[]);
+    setNodes(
+      flowNodesFromGraph(
+        graph,
+        selectedNodeId,
+        runSteps,
+        validationSeverityByNodeId
+      ) as WorkflowFlowNodeType[]
+    );
     setEdges(flowEdgesFromGraph(graph));
-  }, [graph, selectedNodeId, runSteps, setNodes, setEdges]);
+  }, [
+    layoutSignature,
+    selectedNodeId,
+    runSteps,
+    validationSeverityByNodeId,
+    graph,
+    setNodes,
+    setEdges,
+  ]);
+
+  const fitCanvasToGraph = useCallback(
+    (animate: boolean) => {
+      const durationMs = animate ? 120 : 0;
+      ignoreUserGesturesUntilMsRef.current =
+        performance.now() + durationMs + PROGRAMMATIC_VIEWPORT_LOCK_GRACE_MS;
+      suppressViewportLockRef.current = true;
+      void fitView({ padding: 0.22, maxZoom: 1.25, duration: durationMs }).finally(() => {
+        suppressViewportLockRef.current = false;
+      });
+    },
+    [fitView]
+  );
+
+  const onMoveEnd = useCallback((event: MouseEvent | TouchEvent | null) => {
+    if (event == null) return;
+    if (
+      !shouldRecordUserViewportLock({
+        suppressProgrammatic: suppressViewportLockRef.current,
+        nowMs: performance.now(),
+        ignoreUserGesturesUntilMs: ignoreUserGesturesUntilMsRef.current,
+      })
+    ) {
+      return;
+    }
+    userViewportLockedRef.current = true;
+  }, []);
+
+  const onPaneScroll = useCallback(() => {
+    if (
+      !shouldRecordUserViewportLock({
+        suppressProgrammatic: suppressViewportLockRef.current,
+        nowMs: performance.now(),
+        ignoreUserGesturesUntilMs: ignoreUserGesturesUntilMsRef.current,
+      })
+    ) {
+      return;
+    }
+    userViewportLockedRef.current = true;
+  }, []);
+
+  // xyflow v12: fitView before custom nodes are measured frames the wrong bounds (nodes appear off-screen).
+  useEffect(() => {
+    if (!nodesInitialized) return;
+    if (lastFitSignatureRef.current === structureSignature) return;
+    lastFitSignatureRef.current = structureSignature;
+    userViewportLockedRef.current = false;
+    const frame = requestAnimationFrame(() => fitCanvasToGraph(true));
+    return () => cancelAnimationFrame(frame);
+  }, [structureSignature, nodesInitialized, fitCanvasToGraph]);
+
+  // Re-fit when the canvas gets real dimensions — unless the user chose their own zoom/framing.
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    let lastW = 0;
+    let lastH = 0;
+    const ro = new ResizeObserver((entries) => {
+      const box = entries[0]?.contentRect;
+      if (!box || box.width < 8 || box.height < 8) return;
+      if (!nodesInitialized) return;
+      const grew = box.width > lastW + 2 || box.height > lastH + 2;
+      lastW = box.width;
+      lastH = box.height;
+      if (
+        shouldAutoFitViewportOnCanvasResize({
+          userLockedViewport: userViewportLockedRef.current,
+          canvasGrew: grew,
+        })
+      ) {
+        requestAnimationFrame(() => fitCanvasToGraph(false));
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [nodesInitialized, fitCanvasToGraph]);
 
   const emitGraph = useCallback(
     (next: WorkflowGraph) => {
@@ -148,9 +275,6 @@ function CanvasInner({
           } catch (err) {
             onError?.(err instanceof Error ? err.message : String(err));
           }
-        }
-        if (change.type === 'select' && change.selected) {
-          onSelectNode(change.id);
         }
       }
       if (changed) emitGraph(next);
@@ -185,7 +309,9 @@ function CanvasInner({
       if (!connection.source || !connection.target) return;
       try {
         const next = connectNodes(graphRef.current, connection.source, connection.target);
-        setEdges((eds) => addEdge({ ...connection, id: `e_${connection.source}_${connection.target}` }, eds));
+        setEdges((eds) =>
+          addEdge({ ...connection, id: `e_${connection.source}_${connection.target}` }, eds)
+        );
         emitGraph(next);
       } catch (err) {
         onError?.(err instanceof Error ? err.message : String(err));
@@ -194,8 +320,46 @@ function CanvasInner({
     [busy, editable, emitGraph, onError, setEdges]
   );
 
+  const onNodeDragStart = useCallback((_: MouseEvent | TouchEvent, node: Node) => {
+    nodeDragGestureRef.current = {
+      nodeId: node.id,
+      startX: node.position.x,
+      startY: node.position.y,
+      exceeded: false,
+    };
+  }, []);
+
+  const onNodeDrag = useCallback((_: MouseEvent | TouchEvent, node: Node) => {
+    const g = nodeDragGestureRef.current;
+    if (g.nodeId !== node.id) return;
+    if (
+      nodeDragExceededClickThreshold(
+        { x: g.startX, y: g.startY },
+        { x: node.position.x, y: node.position.y }
+      )
+    ) {
+      g.exceeded = true;
+    }
+  }, []);
+
+  const onNodeDragStop = useCallback(() => {
+    // exceeded stays set until onNodeClick or the next onNodeDragStart (xyflow may emit click after stop).
+  }, []);
+
   const onNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
+      const g = nodeDragGestureRef.current;
+      const dragExceeded =
+        g.exceeded ||
+        (g.nodeId === node.id &&
+          nodeDragExceededClickThreshold(
+            { x: g.startX, y: g.startY },
+            { x: node.position.x, y: node.position.y }
+          ));
+      nodeDragGestureRef.current = { nodeId: null, startX: 0, startY: 0, exceeded: false };
+      if (!shouldOpenStepInspectorAfterNodeGesture({ dragExceededThreshold: dragExceeded })) {
+        return;
+      }
       onSelectNode(node.id);
     },
     [onSelectNode]
@@ -227,10 +391,11 @@ function CanvasInner({
   );
 
   return (
-    <div className="flex min-h-[360px] overflow-hidden rounded-2xl border border-border-muted bg-background-secondary/30 sm:min-h-[420px]">
+    <div className="flex h-[360px] overflow-hidden rounded-2xl border border-border-muted bg-background-secondary/30 sm:h-[420px]">
       {editable ? <NodePalette disabled={busy} onAdd={handleAdd} /> : null}
-      <div className="workflow-graph-canvas relative min-h-[360px] flex-1 sm:min-h-[420px]">
+      <div ref={canvasRef} className="workflow-graph-canvas relative h-full min-h-0 min-w-0 flex-1">
         <ReactFlow
+          className="workflow-graph-flow"
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
@@ -238,19 +403,23 @@ function CanvasInner({
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           onNodeClick={onNodeClick}
+          onNodeDragStart={onNodeDragStart}
+          onNodeDrag={onNodeDrag}
+          onNodeDragStop={onNodeDragStop}
           onPaneClick={onPaneClick}
+          onMoveEnd={onMoveEnd}
+          onPaneScroll={onPaneScroll}
+          selectNodesOnDrag={false}
           nodesDraggable={Boolean(editable) && !busy}
           nodesConnectable={Boolean(editable) && !busy}
           elementsSelectable
           edgesReconnectable={false}
           deleteKeyCode={editable && !busy ? ['Backspace', 'Delete'] : null}
-          fitView
-          fitViewOptions={{ padding: 0.2 }}
           proOptions={{ hideAttribution: true }}
-          minZoom={0.35}
+          minZoom={0.2}
           maxZoom={1.5}
+          defaultEdgeOptions={{ zIndex: 0 }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--border-muted)" />
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>
@@ -262,6 +431,7 @@ export function WorkflowGraphCanvas(props: {
   graph: WorkflowGraph;
   selectedNodeId?: string | null;
   runSteps?: WorkflowRunStep[];
+  validationSeverityByNodeId?: Record<string, WorkflowGraphValidationSeverity>;
   editable?: boolean;
   busy?: boolean;
   onSelectNode: (id: string | null) => void;

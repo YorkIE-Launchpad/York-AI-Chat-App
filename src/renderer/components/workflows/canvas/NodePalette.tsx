@@ -1,21 +1,14 @@
 /**
- * Compact palette for adding non-trigger workflow nodes to the canvas.
+ * Compact add-step rail — row height and icon chrome match {@link WorkflowFlowNode}.
  */
-import { Bell, FormInput, ShieldCheck, Sparkles, Workflow } from 'lucide-react';
 import type { WorkflowNodeType } from '../../../../shared/workflows';
 import { TooltipButton } from '../../ui/Tooltip';
-
-const PALETTE: Array<{
-  type: Exclude<WorkflowNodeType, 'trigger'>;
-  label: string;
-  icon: typeof Sparkles;
-}> = [
-  { type: 'agent', label: 'Agent', icon: Sparkles },
-  { type: 'tool', label: 'Tool', icon: Workflow },
-  { type: 'input', label: 'Input', icon: FormInput },
-  { type: 'approval', label: 'Approval', icon: ShieldCheck },
-  { type: 'notify', label: 'Notify', icon: Bell },
-];
+import {
+  ADDABLE_WORKFLOW_NODE_TYPES,
+  NODE_META,
+  WORKFLOW_NODE_ICON_BOX,
+  WORKFLOW_NODE_ICON_CLASS,
+} from './nodeMeta';
 
 export function NodePalette({
   disabled,
@@ -25,26 +18,37 @@ export function NodePalette({
   onAdd: (type: Exclude<WorkflowNodeType, 'trigger'>) => void;
 }) {
   return (
-    <div className="flex flex-col gap-1.5 border-r border-border-muted bg-background-secondary/50 p-2">
-      <p className="px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-        Add
+    <aside
+      className="flex w-32 shrink-0 flex-col border-r border-border-muted bg-background/80 p-1.5"
+      aria-label="Add workflow step"
+    >
+      <p className="px-1.5 py-1 text-[10px] font-medium uppercase tracking-wide text-text-muted">
+        Add step
       </p>
-      {PALETTE.map((item) => {
-        const Icon = item.icon;
-        return (
-          <TooltipButton
-            key={item.type}
-            type="button"
-            disabled={disabled}
-            onClick={() => onAdd(item.type)}
-            tooltip={`Add ${item.label}`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border-muted bg-background px-2 py-1.5 text-[11px] font-medium text-text-secondary transition hover:border-border hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Icon className="h-3.5 w-3.5 text-accent" />
-            {item.label}
-          </TooltipButton>
-        );
-      })}
-    </div>
+      <ul className="flex flex-col gap-0.5" role="list">
+        {ADDABLE_WORKFLOW_NODE_TYPES.map((type) => {
+          const meta = NODE_META[type];
+          const Icon = meta.icon;
+          return (
+            <li key={type}>
+              <TooltipButton
+                type="button"
+                disabled={disabled}
+                onClick={() => onAdd(type)}
+                tooltip={`Add ${meta.label}`}
+                className="workflow-palette-card flex h-8 w-full items-center gap-2 rounded-md px-1.5 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className={`${WORKFLOW_NODE_ICON_BOX} ${meta.tint}`}>
+                  <Icon className={WORKFLOW_NODE_ICON_CLASS} aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-xs font-medium text-text-secondary">
+                  {meta.label}
+                </span>
+              </TooltipButton>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
   );
 }

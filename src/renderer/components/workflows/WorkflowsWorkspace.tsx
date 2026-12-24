@@ -2,24 +2,20 @@
  * Workflow review body — propose drafts, graph canvas, run history.
  * Used by WorkflowsPage (first-class sidebar surface).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bell,
+  Activity,
   Check,
   CirclePlay,
-  FormInput,
   Loader2,
   Pause,
   Play,
   Plus,
-  RefreshCw,
   RotateCcw,
   Save,
-  ShieldCheck,
-  Sparkles,
+  Search,
   Trash2,
-  Workflow,
-  Zap,
+  X,
 } from 'lucide-react';
 import type { BackendModelInfo } from '../../../shared/backend-config';
 import type { CheckpointRun } from '../../../shared/orchestration';
@@ -29,7 +25,6 @@ import type {
   WorkflowGraph,
   WorkflowInputField,
   WorkflowNode,
-  WorkflowNodeType,
   WorkflowRunStep,
   WorkflowStatus,
 } from '../../../shared/workflows';
@@ -40,12 +35,21 @@ import {
   workflowWorkspaceLabel,
 } from '../../../shared/workflows';
 import {
+  collectWorkflowGraphValidationIssues,
+  workflowGraphHasBlockingIssues,
+  type WorkflowGraphValidationIssue,
+} from '../../../shared/workflow-graph-validation';
+import {
   insertAgentAfter,
   removeAgentNode,
   removeNode,
   splitAgentPrompt,
   updateNodeFields,
 } from '../../../shared/workflow-graph-edit';
+import {
+  computeWorkflowRunMetrics,
+  formatWorkflowRunMetricsLine,
+} from '../../../shared/workflow-run-metrics';
 import { ensureGraphPositions } from '../../../shared/workflow-graph-xyflow';
 import {
   activeDivisionFromUnifiedProject,
@@ -53,68 +57,24 @@ import {
   type PersonalFolder,
 } from '../../../shared/workspace-division';
 import type { UnifiedCompanyProject } from '../../../shared/unified-company-projects';
+import { cn } from '../../lib/cn';
 import { useAppStore } from '../../store';
+import { NODE_META } from './canvas/nodeMeta';
 import { WorkflowGraphCanvas } from './canvas/WorkflowGraphCanvas';
 import { WorkflowRunInspector } from './WorkflowRunInspector';
-import { WorkflowRunsList } from './WorkflowRunsList';
+import { WorkflowRightDrawer } from './WorkflowRightDrawer';
+import { WorkflowComposerPanel } from './WorkflowComposerPanel';
+import { WorkflowLibraryPanel } from './WorkflowLibraryPanel';
+import { WorkflowRunsPanel } from './WorkflowRunsPanel';
 import { useWorkflowRunsLiveRefresh } from './useWorkflowRunsLiveRefresh';
 import {
   readProjectCatalogCache,
   writeProjectCatalogCache,
 } from '../../utils/project-catalog-cache';
 import { rememberRecentProject } from '../../utils/recent-projects';
+import { AppSelect } from '../ui/AppSelect';
 import { TooltipButton } from '../ui/Tooltip';
-
-const ACCENT_TINT = 'bg-accent/12 text-accent';
-const ACCENT_RING = 'ring-accent/40';
-
-const NODE_META: Record<
-  WorkflowNodeType,
-  { label: string; icon: typeof Zap; tint: string; ring: string; blurb: string }
-> = {
-  trigger: {
-    label: 'Trigger',
-    icon: Zap,
-    tint: ACCENT_TINT,
-    ring: ACCENT_RING,
-    blurb: 'When this automation starts',
-  },
-  agent: {
-    label: 'Agent',
-    icon: Sparkles,
-    tint: ACCENT_TINT,
-    ring: ACCENT_RING,
-    blurb: 'York runs this prompt with tools; later agents receive prior results',
-  },
-  tool: {
-    label: 'Tool',
-    icon: Workflow,
-    tint: ACCENT_TINT,
-    ring: ACCENT_RING,
-    blurb: 'Direct tool invocation',
-  },
-  approval: {
-    label: 'Approval',
-    icon: ShieldCheck,
-    tint: ACCENT_TINT,
-    ring: ACCENT_RING,
-    blurb: 'Always requires your explicit permission',
-  },
-  input: {
-    label: 'Input',
-    icon: FormInput,
-    tint: ACCENT_TINT,
-    ring: ACCENT_RING,
-    blurb: 'Pause for your answers (text or choices) before continuing',
-  },
-  notify: {
-    label: 'Notify',
-    icon: Bell,
-    tint: ACCENT_TINT,
-    ring: ACCENT_RING,
-    blurb: 'Signal when the run finishes',
-  },
-};
+import { IntegrationAppIcon } from '../integrations/IntegrationAppIcon';
 
 const STATUS_STYLES: Record<WorkflowStatus, string> = {
   draft: 'bg-surface-muted text-text-secondary ring-1 ring-border-muted',
@@ -131,7 +91,10 @@ function nodeSummary(node: WorkflowNode): string {
           : '';
       return `${node.cron.times.join(', ')}${days}`;
     }
-    if (node.trigger === 'channel') return node.channel || 'Channel event';
+    if (node.trigger === 'channel') {
+      const ch = node.channel?.trim();
+      return ch ? `Slack · ${ch}` : 'Slack channel trigger';
+    }
     return 'Manual run';
   }
   if (node.type === 'agent') return node.prompt?.trim() || 'Agent step';
@@ -153,6 +116,47 @@ function statusLabel(status: WorkflowStatus): string {
   return 'Draft';
 }
 
+function WorkflowStatusBadge({ status }: { status: WorkflowStatus }) {
+  return (
+    <span
+      className={`inline-flex h-6 shrink-0 items-center rounded-md px-2 text-[11px] font-medium leading-none ${STATUS_STYLES[status]}`}
+    >
+      {statusLabel(status)}
+    </span>
+  );
+}
+
+function workflowDetailMetaLine(updatedAt: string | number, runMetricsLine: string | null): string {
+  const updated = new Date(updatedAt).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  const parts = [`Updated ${updated}`];
+  if (runMetricsLine) parts.push(runMetricsLine);
+  return parts.join(' · ');
+}
+
+function WorkflowRunMetricsTip({
+  updatedAt,
+  runMetricsLine,
+}: {
+  updatedAt: string | number;
+  runMetricsLine: string | null;
+}) {
+  const summary = workflowDetailMetaLine(updatedAt, runMetricsLine);
+  return (
+    <TooltipButton
+      type="button"
+      tooltip={summary}
+      tooltipSide="bottom"
+      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-muted ring-1 ring-border-subtle transition hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
+      aria-label={`Workflow run summary: ${summary}`}
+    >
+      <Activity className="h-3.5 w-3.5" aria-hidden />
+    </TooltipButton>
+  );
+}
+
 function shortModelLabel(modelId: string): string {
   const parts = modelId.split('/');
   return parts[parts.length - 1] || modelId;
@@ -165,13 +169,20 @@ export function WorkflowsWorkspace() {
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   /** Local editable draft graph (Save/Discard). */
   const [draftGraph, setDraftGraph] = useState<WorkflowGraph | null>(null);
+  const draftGraphRef = useRef<WorkflowGraph | null>(null);
+  const flushActiveStepRef = useRef<(() => Promise<boolean>) | null>(null);
   const [graphDirty, setGraphDirty] = useState(false);
+  /** Bumps when persisted graph changes — remounts React Flow if viewport desyncs. */
+  const [canvasEpoch, setCanvasEpoch] = useState(0);
   const [proposeText, setProposeText] = useState('');
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [runs, setRuns] = useState<CheckpointRun[]>([]);
   const [runsLoading, setRunsLoading] = useState(false);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [runInspectorHighlightNodeId, setRunInspectorHighlightNodeId] = useState<string | null>(
+    null
+  );
   const [editName, setEditName] = useState('');
   const [projects, setProjects] = useState<UnifiedCompanyProject[]>(
     () => readProjectCatalogCache()?.projects ?? []
@@ -281,6 +292,33 @@ export function WorkflowsWorkspace() {
 
   const activeGraph = draftGraph ?? selected?.graph ?? null;
 
+  const graphValidationIssues = useMemo((): WorkflowGraphValidationIssue[] => {
+    if (!activeGraph) return [];
+    return collectWorkflowGraphValidationIssues(activeGraph);
+  }, [activeGraph]);
+
+  const validationSeverityByNodeId = useMemo(() => {
+    const map: Record<string, 'error' | 'warning'> = {};
+    for (const issue of graphValidationIssues) {
+      if (!issue.nodeId) continue;
+      const prev = map[issue.nodeId];
+      if (issue.severity === 'error' || prev !== 'error') {
+        map[issue.nodeId] = issue.severity;
+      }
+    }
+    return map;
+  }, [graphValidationIssues]);
+
+  const runMetricsLine = useMemo(
+    () => formatWorkflowRunMetricsLine(computeWorkflowRunMetrics(runs)),
+    [runs]
+  );
+
+  const activeStepNode = useMemo(() => {
+    if (!activeGraph || !activeNodeId) return null;
+    return activeGraph.nodes.find((n) => n.id === activeNodeId) ?? null;
+  }, [activeGraph, activeNodeId]);
+
   useEffect(() => {
     if (!selected) {
       setActiveNodeId(null);
@@ -293,14 +331,13 @@ export function WorkflowsWorkspace() {
     // Reset draft only when switching workflows or after successful save refresh (not dirty).
     setDraftGraph((prev) => {
       if (graphDirty && prev) return prev;
-      return ensureGraphPositions(selected.graph);
+      const synced = ensureGraphPositions(selected.graph);
+      draftGraphRef.current = synced;
+      return synced;
     });
-    if (!graphDirty) {
-      const order = topologicalOrder(selected.graph);
-      setActiveNodeId((prev) =>
-        prev && selected.graph.nodes.some((n) => n.id === prev) ? prev : order[0] || null
-      );
-    }
+    setActiveNodeId((prev) =>
+      prev && selected.graph.nodes.some((n) => n.id === prev) ? prev : null
+    );
   }, [selected, graphDirty]);
 
   const selectWorkflow = (id: string | null) => {
@@ -383,9 +420,25 @@ export function WorkflowsWorkspace() {
     if (!selected) return;
     setBusy(true);
     try {
-      await window.electronAPI.workflows.update(selected.id, binding);
+      const updated = await window.electronAPI.workflows.update(selected.id, binding);
+      if (!updated) {
+        setStatus('Could not update workspace — workflow not found. Refresh and try again.');
+        return;
+      }
+      setWorkflows((prev) =>
+        prev.map((w) => {
+          if (w.id !== updated.id) return w;
+          return graphDirty ? { ...updated, graph: w.graph } : updated;
+        })
+      );
+      if (!graphDirty) {
+        const synced = ensureGraphPositions(updated.graph);
+        draftGraphRef.current = synced;
+        setDraftGraph(synced);
+      }
+      setCanvasEpoch((n) => n + 1);
       setStatus(
-        `Workspace set to ${workflowWorkspaceLabel({ ...selected, ...binding } as WorkflowDefinition)}. Runs will appear there.`
+        `Workspace set to ${workflowWorkspaceLabel(updated)}. Graph and runs are unchanged; new runs use this workspace.`
       );
       await refresh();
     } catch (error) {
@@ -402,11 +455,15 @@ export function WorkflowsWorkspace() {
       await window.electronAPI.workflows.update(selected.id, { status: statusValue });
       const cron =
         selected.graph.nodes.find((n) => n.type === 'trigger' && n.trigger === 'cron') || null;
+      const channelTrig =
+        selected.graph.nodes.find((n) => n.type === 'trigger' && n.trigger === 'channel') || null;
       setStatus(
         statusValue === 'enabled'
           ? cron
-            ? `Workflow enabled in ${workflowWorkspaceLabel(selected)}. Cron armed as schedule.`
-            : `Workflow enabled. Runs create chats in ${workflowWorkspaceLabel(selected)}.`
+            ? `Workflow enabled in ${workflowWorkspaceLabel(selected)}. Cron armed as schedule (local time).`
+            : channelTrig && channelTrig.type === 'trigger'
+              ? `Workflow enabled. Slack channel trigger armed for ${channelTrig.channel || 'channel'}.`
+              : `Workflow enabled. Runs create chats in ${workflowWorkspaceLabel(selected)}.`
           : statusValue === 'disabled'
             ? 'Workflow disabled; linked schedule removed if any.'
             : 'Saved as draft.'
@@ -421,12 +478,26 @@ export function WorkflowsWorkspace() {
 
   const run = async () => {
     if (!selected) return;
+    if (selected.status === 'draft') {
+      const ok = window.confirm(
+        'Run this draft once for testing? Enable the workflow when you are ready for schedules and production use.'
+      );
+      if (!ok) return;
+    }
     setBusy(true);
     try {
-      const result = await window.electronAPI.workflows.run(selected.id);
-      setStatus(
-        `Run started · ${result.runId.slice(0, 8)}… · chats in ${workflowWorkspaceLabel(selected)}`
-      );
+      const result = await window.electronAPI.workflows.run(selected.id, {
+        confirmDraft: selected.status === 'draft',
+      });
+      if (result.alreadyRunning) {
+        setStatus(
+          `A run is already active · ${result.runId.slice(0, 8)}… · open Run details to follow it`
+        );
+      } else {
+        setStatus(
+          `Run started · ${result.runId.slice(0, 8)}… · chats in ${workflowWorkspaceLabel(selected)}`
+        );
+      }
       setSelectedRunId(result.runId);
       await refreshRuns();
     } catch (error) {
@@ -456,7 +527,9 @@ export function WorkflowsWorkspace() {
   };
 
   const applyDraftGraph = (graph: WorkflowGraph, nextActiveId?: string | null) => {
-    setDraftGraph(ensureGraphPositions(graph));
+    const positioned = ensureGraphPositions(graph);
+    draftGraphRef.current = positioned;
+    setDraftGraph(positioned);
     setGraphDirty(true);
     if (nextActiveId !== undefined) {
       if (nextActiveId) setActiveNodeId(nextActiveId);
@@ -465,7 +538,9 @@ export function WorkflowsWorkspace() {
 
   const discardGraph = () => {
     if (!selected) return;
-    setDraftGraph(ensureGraphPositions(selected.graph));
+    const restored = ensureGraphPositions(selected.graph);
+    draftGraphRef.current = restored;
+    setDraftGraph(restored);
     setGraphDirty(false);
     setStatus('Graph changes discarded.');
     const order = topologicalOrder(selected.graph);
@@ -476,17 +551,44 @@ export function WorkflowsWorkspace() {
 
   const saveGraph = async (graph?: WorkflowGraph, toast?: string) => {
     if (!selected) return;
-    const toSave = graph ?? draftGraph;
-    if (!toSave) return;
     setBusy(true);
     try {
-      await window.electronAPI.workflows.update(selected.id, { graph: toSave });
-      setDraftGraph(ensureGraphPositions(toSave));
+      if (flushActiveStepRef.current) {
+        const stepOk = await flushActiveStepRef.current();
+        if (!stepOk) {
+          setStatus('Fix step settings (or click Save step) before saving the graph.');
+          return;
+        }
+      }
+      const raw = graph ?? draftGraphRef.current ?? draftGraph;
+      if (!raw) return;
+      const toSave = ensureGraphPositions(raw);
+      if (workflowGraphHasBlockingIssues(toSave)) {
+        const first = collectWorkflowGraphValidationIssues(toSave).find(
+          (i) => i.severity === 'error'
+        );
+        setStatus(
+          first ? `Graph not saved: ${first.message}` : 'Graph not saved: fix errors first.'
+        );
+        return;
+      }
+      const updated = await window.electronAPI.workflows.update(selected.id, { graph: toSave });
+      if (!updated) {
+        setStatus('Could not save graph — workflow not found. Refresh the list and try again.');
+        return;
+      }
+      const positioned = ensureGraphPositions(updated.graph);
+      const saved = { ...updated, graph: positioned };
+      setWorkflows((prev) => prev.map((w) => (w.id === saved.id ? saved : w)));
+      draftGraphRef.current = positioned;
+      setDraftGraph(positioned);
       setGraphDirty(false);
+      setCanvasEpoch((n) => n + 1);
       setStatus(toast || 'Graph saved.');
-      await refresh();
+      void refresh();
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      setStatus(message ? `Graph not saved: ${message}` : 'Graph not saved.');
     } finally {
       setBusy(false);
     }
@@ -496,176 +598,38 @@ export function WorkflowsWorkspace() {
     mutator: (graph: WorkflowGraph) => WorkflowGraph,
     toast?: string,
     nextActiveId?: string | null
-  ) => {
-    if (!selected || !activeGraph) return;
+  ): WorkflowGraph | null => {
+    if (!selected || !activeGraph) return null;
     try {
       const next = mutator(activeGraph);
       applyDraftGraph(next, nextActiveId);
       if (toast) setStatus(toast);
+      return next;
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
+      return null;
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Composer */}
-      <div className="relative overflow-hidden rounded-2xl border border-border-muted bg-gradient-to-br from-accent/[0.07] via-background to-background-secondary/80 p-4 sm:p-5">
-        <div
-          className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-accent/10 blur-2xl"
-          aria-hidden
-        />
-        <div className="relative space-y-3">
-          <div className="flex items-center gap-2 text-text-primary">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-accent/15 text-accent">
-              <Sparkles className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="text-sm font-semibold tracking-tight">
-                {selected
-                  ? 'Update this automation, or propose a new one'
-                  : 'Propose an automation'}
-              </p>
-              <p className="text-[11px] leading-4 text-text-muted">
-                {selected
-                  ? `Update revises “${selected.name}” in place. Chat can change this same automation too. Propose still creates a new draft.`
-                  : 'Drafts inherit your current workspace. Example: every weekday at 9am, brief me on Hub leave and calendar.'}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-            <textarea
-              value={proposeText}
-              onChange={(e) => setProposeText(e.target.value)}
-              rows={2}
-              placeholder={
-                selected
-                  ? 'Describe the change, or a new automation…'
-                  : 'Describe what to automate…'
-              }
-              className="min-h-[3.25rem] flex-1 resize-y rounded-xl border border-border bg-background/90 px-3.5 py-2.5 text-sm leading-5 text-text-primary shadow-soft placeholder:text-text-muted focus:border-accent/50 focus:outline-none focus:ring-2 focus:ring-accent/20"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                  e.preventDefault();
-                  if (selected) void reviseSelected();
-                  else void propose();
-                }
-              }}
-            />
-            <div className="flex shrink-0 gap-2 sm:flex-col">
-              {selected ? (
-                <button
-                  type="button"
-                  disabled={busy || !proposeText.trim()}
-                  onClick={() => void reviseSelected()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-soft transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[7.5rem]"
-                >
-                  {busy ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-4 w-4" />
-                  )}
-                  Update
-                </button>
-              ) : null}
-              <button
-                type="button"
-                disabled={busy || !proposeText.trim()}
-                onClick={() => void propose()}
-                className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-soft transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[7.5rem] ${
-                  selected
-                    ? 'border border-border bg-background text-text-primary hover:bg-surface-hover'
-                    : 'bg-accent text-white hover:opacity-95'
-                }`}
-              >
-                {busy && !selected ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Plus className="h-4 w-4" />
-                )}
-                Propose
-              </button>
-            </div>
-          </div>
-          <p className="text-[11px] text-text-muted">
-            {selected
-              ? '⌘/Ctrl + Enter updates the open automation. Propose creates a separate draft. In chat, ask to change this workflow and the AI updates it.'
-              : '⌘/Ctrl + Enter to propose'}
-          </p>
-        </div>
-      </div>
+      <WorkflowComposerPanel
+        selected={selected}
+        value={proposeText}
+        busy={busy}
+        onChange={setProposeText}
+        onRevise={() => void reviseSelected()}
+        onPropose={() => void propose()}
+      />
 
       {/* Workspace */}
-      <div className="grid min-h-[28rem] gap-3 lg:grid-cols-[minmax(200px,240px)_1fr]">
-        {/* Library */}
-        <aside className="flex max-h-[32rem] flex-col overflow-hidden rounded-2xl border border-border-muted bg-background-secondary/50">
-          <div className="flex items-center justify-between border-b border-border-muted px-3 py-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-              Library
-            </p>
-            <TooltipButton
-              type="button"
-              onClick={() => void refresh()}
-              className="rounded-lg p-1.5 text-text-muted transition hover:bg-surface-hover hover:text-text-primary"
-              tooltip="Refresh"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </TooltipButton>
-          </div>
-          <div className="flex-1 space-y-1 overflow-y-auto p-2">
-            {workflows.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 px-3 py-10 text-center">
-                <Workflow className="h-7 w-7 text-text-muted/70" />
-                <p className="text-xs leading-5 text-text-muted">
-                  No workflows yet. Propose one above to get a draft graph.
-                </p>
-              </div>
-            ) : (
-              workflows.map((w) => {
-                const isSelected = selectedId === w.id;
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => selectWorkflow(w.id)}
-                    className={`group w-full rounded-xl px-3 py-2.5 text-left transition ${
-                      isSelected ? 'bg-accent/10 ring-1 ring-accent/30' : 'hover:bg-surface-hover'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p
-                        className={`truncate text-sm font-medium ${
-                          isSelected ? 'text-text-primary' : 'text-text-secondary'
-                        }`}
-                      >
-                        {w.name}
-                      </p>
-                      <span
-                        className={`mt-0.5 text-[10px] font-medium ${
-                          isSelected
-                            ? 'text-accent opacity-100'
-                            : 'text-text-muted opacity-0 group-hover:opacity-100'
-                        }`}
-                      >
-                        Open
-                      </span>
-                    </div>
-                    <div className="mt-1.5 flex items-center gap-2">
-                      <span
-                        className={`inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-medium ${STATUS_STYLES[w.status]}`}
-                      >
-                        {statusLabel(w.status)}
-                      </span>
-                      <span className="truncate text-[10px] text-text-muted">
-                        {workflowWorkspaceLabel(w)} · {w.graph.nodes.length} steps
-                      </span>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </aside>
+      <div className="grid min-h-[28rem] gap-3 lg:grid-cols-[minmax(220px,280px)_1fr]">
+        <WorkflowLibraryPanel
+          workflows={workflows}
+          selectedId={selectedId}
+          onSelect={selectWorkflow}
+          onRefresh={() => void refresh()}
+        />
 
         {/* Detail */}
         <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-muted bg-background">
@@ -673,35 +637,107 @@ export function WorkflowsWorkspace() {
             <EmptyDetail />
           ) : (
             <>
-              <header className="border-b border-border-muted px-4 py-3.5 sm:px-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        onBlur={() => void saveName()}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void saveName();
-                          }
-                        }}
-                        disabled={busy}
-                        className="min-w-0 max-w-full flex-1 truncate rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-base font-semibold tracking-tight text-text-primary hover:border-border-muted focus:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
-                        aria-label="Workflow title"
-                      />
-                      <span
-                        className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLES[selected.status]}`}
-                      >
-                        {statusLabel(selected.status)}
-                      </span>
+              <header className="border-b border-border-muted">
+                <div className="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5">
+                  <div className="flex min-h-8 min-w-0 items-center gap-2.5">
+                    <input
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      onBlur={() => void saveName()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void saveName();
+                        }
+                      }}
+                      disabled={busy}
+                      className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-base font-semibold leading-8 tracking-tight text-text-primary hover:border-border-muted focus:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60 sm:text-lg sm:leading-8"
+                      aria-label="Workflow title"
+                    />
+                    <div className="shrink-0">
+                      <WorkflowStatusBadge status={selected.status} />
                     </div>
-                    {selected.description ? (
-                      <p className="line-clamp-2 text-xs leading-5 text-text-muted">
-                        {selected.description}
-                      </p>
+                  </div>
+                  <div
+                    className="flex flex-wrap items-center gap-1 sm:justify-end"
+                    role="toolbar"
+                    aria-label="Workflow actions"
+                  >
+                    {graphDirty ? (
+                      <div className="flex items-center gap-1 rounded-lg border border-border-muted bg-surface-muted/50 p-0.5">
+                        <ActionButton
+                          onClick={() => void saveGraph(undefined, 'Graph saved.')}
+                          disabled={busy}
+                          variant="primary"
+                          icon={Save}
+                          label="Save graph"
+                        />
+                        <ActionButton
+                          onClick={discardGraph}
+                          disabled={busy}
+                          variant="ghost"
+                          icon={RotateCcw}
+                          label="Discard"
+                        />
+                      </div>
                     ) : null}
+                    <div className="flex items-center gap-1 rounded-lg border border-border-muted bg-surface-muted/50 p-0.5">
+                      {selected.status !== 'enabled' ? (
+                        <ActionButton
+                          onClick={() => void setStatusFlag('enabled')}
+                          disabled={busy || graphDirty}
+                          variant="primary"
+                          icon={Check}
+                          label="Enable"
+                          title={
+                            graphDirty
+                              ? 'Save the graph before enabling'
+                              : busy
+                                ? 'Busy…'
+                                : undefined
+                          }
+                        />
+                      ) : (
+                        <ActionButton
+                          onClick={() => void setStatusFlag('disabled')}
+                          disabled={busy}
+                          variant="ghost"
+                          icon={Pause}
+                          label="Disable"
+                        />
+                      )}
+                      <ActionButton
+                        onClick={() => void run()}
+                        disabled={busy || graphDirty}
+                        variant="secondary"
+                        icon={Play}
+                        label="Run now"
+                        title={
+                          graphDirty ? 'Save the graph before running' : busy ? 'Busy…' : undefined
+                        }
+                      />
+                    </div>
+                    <div className="ml-0.5 flex items-center border-l border-border-subtle pl-1.5 sm:ml-1 sm:pl-2">
+                      <ActionButton
+                        onClick={() => void remove()}
+                        disabled={busy}
+                        variant="danger"
+                        icon={Trash2}
+                        label="Delete"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-col gap-2 border-t border-border-subtle bg-surface-muted/25 px-4 py-2 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
+                  {selected.description ? (
+                    <p
+                      className="min-w-0 flex-1 truncate text-xs leading-7 text-text-secondary"
+                      title={selected.description}
+                    >
+                      {selected.description}
+                    </p>
+                  ) : null}
+                  <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
                     <WorkflowWorkspaceBinder
                       workflow={selected}
                       projects={projects}
@@ -722,66 +758,9 @@ export function WorkflowsWorkspace() {
                       }}
                       onRefreshOptions={() => void loadWorkspaceOptions()}
                     />
-                    <p className="text-[11px] text-text-muted">
-                      Agent step chats open in this workspace. Updated{' '}
-                      {new Date(selected.updatedAt).toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {graphDirty ? (
-                      <>
-                        <ActionButton
-                          onClick={() => void saveGraph(undefined, 'Graph saved.')}
-                          disabled={busy}
-                          variant="primary"
-                          icon={Save}
-                          label="Save graph"
-                        />
-                        <ActionButton
-                          onClick={discardGraph}
-                          disabled={busy}
-                          variant="ghost"
-                          icon={RotateCcw}
-                          label="Discard"
-                        />
-                      </>
-                    ) : null}
-                    {selected.status !== 'enabled' ? (
-                      <ActionButton
-                        onClick={() => void setStatusFlag('enabled')}
-                        disabled={busy || graphDirty}
-                        variant="primary"
-                        icon={Check}
-                        label="Enable"
-                        title={
-                          graphDirty ? 'Save the graph before enabling' : busy ? 'Busy…' : undefined
-                        }
-                      />
-                    ) : (
-                      <ActionButton
-                        onClick={() => void setStatusFlag('disabled')}
-                        disabled={busy}
-                        variant="ghost"
-                        icon={Pause}
-                        label="Disable"
-                      />
-                    )}
-                    <ActionButton
-                      onClick={() => void run()}
-                      disabled={busy || graphDirty}
-                      variant="secondary"
-                      icon={Play}
-                      label="Run now"
-                      title={
-                        graphDirty ? 'Save the graph before running' : busy ? 'Busy…' : undefined
-                      }
-                    />
-                    <ActionButton
-                      onClick={() => void remove()}
-                      disabled={busy}
-                      variant="danger"
-                      icon={Trash2}
-                      label="Delete"
+                    <WorkflowRunMetricsTip
+                      updatedAt={selected.updatedAt}
+                      runMetricsLine={runMetricsLine}
                     />
                   </div>
                 </div>
@@ -809,105 +788,81 @@ export function WorkflowsWorkspace() {
                       <p className="text-[11px] text-text-muted">
                         {activeGraph.nodes.length} nodes · {activeGraph.edges.length} edges
                         {graphDirty ? ' · unsaved' : ''}
+                        {graphValidationIssues.some((i) => i.severity === 'error')
+                          ? ' · fix errors'
+                          : graphValidationIssues.some((i) => i.severity === 'warning')
+                            ? ' · review warnings'
+                            : ''}
                       </p>
                     </div>
+                    {graphValidationIssues.length > 0 ? (
+                      <div className="rounded-xl border border-border-muted bg-background-secondary/50 px-3 py-2 text-xs">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-text-muted">
+                          Graph check
+                        </p>
+                        <ul className="mt-1.5 max-h-28 space-y-1 overflow-y-auto">
+                          {graphValidationIssues.map((issue, idx) => (
+                            <li key={`${issue.message}-${idx}`} className="flex gap-2 leading-4">
+                              <span
+                                className={
+                                  issue.severity === 'error'
+                                    ? 'text-error'
+                                    : 'text-amber-600 dark:text-amber-300'
+                                }
+                              >
+                                {issue.severity === 'error' ? '●' : '○'}
+                              </span>
+                              <button
+                                type="button"
+                                className="rounded-md px-1 py-0.5 text-left text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+                                onClick={() => {
+                                  if (issue.nodeId) setActiveNodeId(issue.nodeId);
+                                }}
+                              >
+                                {issue.message}
+                                <span className="ml-1 text-[10px] font-medium text-accent">
+                                  · Jump to step
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
                     <WorkflowGraphCanvas
+                      key={`${selected.id}:${canvasEpoch}`}
                       graph={activeGraph}
-                      selectedNodeId={activeNodeId}
+                      selectedNodeId={
+                        selectedRunId ? (runInspectorHighlightNodeId ?? activeNodeId) : activeNodeId
+                      }
                       runSteps={selectedRunSteps}
+                      validationSeverityByNodeId={validationSeverityByNodeId}
                       editable
                       busy={busy}
-                      onSelectNode={setActiveNodeId}
+                      onSelectNode={(id) => {
+                        setActiveNodeId(id);
+                        if (id) setSelectedRunId(null);
+                      }}
                       onGraphChange={(g) => applyDraftGraph(g)}
                       onError={(message) => setStatus(message)}
                     />
                     <p className="text-[11px] leading-4 text-text-muted">
-                      Drag nodes, connect handles, or use the palette. Save before enable or run.
-                      Approval and input stages never auto-skip.
+                      Drag nodes, connect handles, or use the palette. Click a step to edit it in
+                      the side panel. Save before enable or run.
                     </p>
                   </div>
                 ) : null}
-                <NodeInspector
-                  node={
-                    activeGraph
-                      ? activeGraph.nodes.find((n) => n.id === activeNodeId) ||
-                        activeGraph.nodes[0] ||
-                        null
-                      : null
-                  }
-                  graph={activeGraph || selected.graph}
-                  busy={busy}
-                  onSaveFields={async (nodeId, fields) => {
-                    mutateGraph(
-                      (g) => updateNodeFields(g, nodeId, fields),
-                      'Step updated (unsaved).'
-                    );
-                  }}
-                  onAddAfter={async (afterId) => {
-                    if (!activeGraph) return;
-                    const next = insertAgentAfter(activeGraph, afterId);
-                    const added = next.nodes.find(
-                      (n) => n.type === 'agent' && !activeGraph.nodes.some((o) => o.id === n.id)
-                    );
-                    applyDraftGraph(next, added?.id || afterId);
-                    setStatus('Agent step added (unsaved).');
-                  }}
-                  onRemove={async (nodeId) => {
-                    if (!activeGraph) return;
-                    const target = activeGraph.nodes.find((n) => n.id === nodeId);
-                    try {
-                      const next =
-                        target?.type === 'agent'
-                          ? removeAgentNode(activeGraph, nodeId)
-                          : removeNode(activeGraph, nodeId);
-                      applyDraftGraph(
-                        next,
-                        topologicalOrder(next)[0] ||
-                          next.nodes.find((n) => n.type !== 'trigger')?.id ||
-                          null
-                      );
-                      setStatus('Step removed (unsaved).');
-                    } catch (error) {
-                      setStatus(error instanceof Error ? error.message : String(error));
-                    }
-                  }}
-                  onSplit={async (nodeId) => {
-                    if (!activeGraph) return;
-                    try {
-                      const next = splitAgentPrompt(activeGraph, nodeId);
-                      applyDraftGraph(next);
-                      setStatus('Agent split into sequential steps (unsaved).');
-                    } catch (error) {
-                      setStatus(error instanceof Error ? error.message : String(error));
-                    }
+
+                <WorkflowRunsPanel
+                  runs={runs}
+                  selectedRunId={selectedRunId}
+                  loading={runsLoading}
+                  onRefresh={() => void refreshRuns()}
+                  onSelect={(id) => {
+                    setSelectedRunId(id);
+                    if (id) setActiveNodeId(null);
                   }}
                 />
-
-                {/* Per-flow run history (OpenHuman FlowRunsSidebar) */}
-                <div className="rounded-2xl border border-border-muted bg-background-secondary/40 p-3 sm:p-4">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-                      Runs
-                    </p>
-                    <TooltipButton
-                      type="button"
-                      onClick={() => void refreshRuns()}
-                      disabled={runsLoading}
-                      className="rounded-lg p-1.5 text-text-muted transition hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
-                      tooltip="Refresh runs"
-                      aria-label="Refresh runs"
-                    >
-                      <RefreshCw className={`h-3.5 w-3.5 ${runsLoading ? 'animate-spin' : ''}`} />
-                    </TooltipButton>
-                  </div>
-                  <WorkflowRunsList
-                    runs={runs}
-                    selectedRunId={selectedRunId}
-                    onSelect={setSelectedRunId}
-                    loading={runsLoading}
-                    emptyLabel="No runs yet. Use Run now to start one."
-                  />
-                </div>
               </div>
             </>
           )}
@@ -925,9 +880,98 @@ export function WorkflowsWorkspace() {
 
       <WorkflowRunInspector
         runId={selectedRunId}
-        onClose={() => setSelectedRunId(null)}
+        currentGraph={selected && !graphDirty ? selected.graph : null}
+        definitionUpdatedAt={selected?.updatedAt ?? null}
+        onClose={() => {
+          setSelectedRunId(null);
+          setRunInspectorHighlightNodeId(null);
+        }}
         onMutated={() => void refreshRuns()}
+        onHighlightStep={setRunInspectorHighlightNodeId}
       />
+
+      <WorkflowRightDrawer
+        open={Boolean(selected && activeStepNode && activeGraph)}
+        onClose={() => setActiveNodeId(null)}
+        ariaLabel="Step settings"
+        panelClassName="max-w-lg"
+      >
+        {selected && activeStepNode && activeGraph ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border-muted px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+                  Step settings
+                </p>
+                <p className="truncate text-sm font-medium text-text-primary">
+                  {activeStepNode.label || NODE_META[activeStepNode.type]?.label || 'Step'}
+                </p>
+              </div>
+              <TooltipButton
+                type="button"
+                onClick={() => setActiveNodeId(null)}
+                className="rounded-lg p-1.5 text-text-muted hover:bg-surface-hover hover:text-text-primary"
+                tooltip="Close"
+                aria-label="Close step settings"
+              >
+                <X className="h-4 w-4" />
+              </TooltipButton>
+            </header>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <NodeInspector
+                layout="drawer"
+                node={activeStepNode}
+                graph={activeGraph}
+                busy={busy}
+                registerStepFlush={(fn) => {
+                  flushActiveStepRef.current = fn;
+                }}
+                onSaveFields={async (nodeId, fields) => {
+                  mutateGraph(
+                    (g) => updateNodeFields(g, nodeId, fields),
+                    'Step updated (unsaved).'
+                  );
+                }}
+                onAddAfter={async (afterId) => {
+                  const next = insertAgentAfter(activeGraph, afterId);
+                  const added = next.nodes.find(
+                    (n) => n.type === 'agent' && !activeGraph.nodes.some((o) => o.id === n.id)
+                  );
+                  applyDraftGraph(next, added?.id || afterId);
+                  setStatus('Agent step added (unsaved).');
+                }}
+                onRemove={async (nodeId) => {
+                  const target = activeGraph.nodes.find((n) => n.id === nodeId);
+                  try {
+                    const next =
+                      target?.type === 'agent'
+                        ? removeAgentNode(activeGraph, nodeId)
+                        : removeNode(activeGraph, nodeId);
+                    applyDraftGraph(
+                      next,
+                      topologicalOrder(next).find((nid) => nid !== nodeId) ||
+                        next.nodes.find((n) => n.type !== 'trigger')?.id ||
+                        null
+                    );
+                    setStatus('Step removed (unsaved).');
+                  } catch (error) {
+                    setStatus(error instanceof Error ? error.message : String(error));
+                  }
+                }}
+                onSplit={async (nodeId) => {
+                  try {
+                    const next = splitAgentPrompt(activeGraph, nodeId);
+                    applyDraftGraph(next);
+                    setStatus('Agent split into sequential steps (unsaved).');
+                  } catch (error) {
+                    setStatus(error instanceof Error ? error.message : String(error));
+                  }
+                }}
+              />
+            </div>
+          </div>
+        ) : null}
+      </WorkflowRightDrawer>
     </div>
   );
 }
@@ -961,7 +1005,7 @@ function ActionButton({
       onClick={onClick}
       disabled={disabled}
       tooltip={title ?? label}
-      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${styles}`}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${styles}`}
     >
       <Icon className="h-3.5 w-3.5" />
       {label}
@@ -975,6 +1019,7 @@ function WorkflowWorkspaceBinder({
   folders,
   loading,
   disabled,
+  className,
   onChange,
   onRefreshOptions,
 }: {
@@ -983,6 +1028,7 @@ function WorkflowWorkspaceBinder({
   folders: PersonalFolder[];
   loading: boolean;
   disabled?: boolean;
+  className?: string;
   onChange: (binding: Partial<WorkflowBinding>) => void;
   onRefreshOptions: () => void;
 }) {
@@ -1000,20 +1046,21 @@ function WorkflowWorkspaceBinder({
         : workflow.division;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={cn('flex h-7 shrink-0 items-center gap-2', className)}>
       <label
-        className="text-[11px] font-medium text-text-muted"
+        className="shrink-0 text-[10px] font-medium uppercase leading-7 tracking-wide text-text-muted"
         htmlFor={`wf-space-${workflow.id}`}
       >
         Workspace
       </label>
-      <select
+      <AppSelect
         id={`wf-space-${workflow.id}`}
         disabled={disabled}
+        className="w-[11rem] text-xs"
+        triggerClassName="h-7 min-h-7 border-border-muted bg-background px-2 text-xs font-medium shadow-none"
         value={kindValue}
         onFocus={onRefreshOptions}
-        onChange={(e) => {
-          const value = e.target.value;
+        onValueChange={(value) => {
           if (value === 'general' || value === 'hub') {
             onChange({
               division: value,
@@ -1058,26 +1105,27 @@ function WorkflowWorkspaceBinder({
             }
           }
         }}
-        className="max-w-[16rem] rounded-lg border border-border bg-surface px-2 py-1 text-xs text-text-primary disabled:opacity-50"
-      >
-        <option value="general">General</option>
-        <option value="hub">Hub</option>
-        <optgroup label={loading ? 'Projects…' : 'Projects'}>
-          {projects.map((p) => (
-            <option key={p.canonicalKey} value={`project:${p.canonicalKey}`}>
-              {p.name}
-            </option>
-          ))}
-        </optgroup>
-        <optgroup label={loading ? 'Folders…' : 'Folders'}>
-          {folders.map((f) => (
-            <option key={f.id} value={`folder:${f.id}`}>
-              {f.name}
-            </option>
-          ))}
-        </optgroup>
-      </select>
-      <span className="text-[11px] text-text-muted">{workflowWorkspaceLabel(workflow)}</span>
+        options={[
+          { value: 'general', label: 'General' },
+          { value: 'hub', label: 'Hub' },
+        ]}
+        groups={[
+          {
+            label: loading ? 'Projects…' : 'Projects',
+            options: projects.map((p) => ({
+              value: `project:${p.canonicalKey}`,
+              label: p.name,
+            })),
+          },
+          {
+            label: loading ? 'Folders…' : 'Folders',
+            options: folders.map((f) => ({
+              value: `folder:${f.id}`,
+              label: f.name,
+            })),
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -1112,10 +1160,167 @@ function formatToolArgs(args: Record<string, unknown> | undefined): string {
   }
 }
 
+const MCP_TOOL_LIST_CAP = 60;
+
+function McpToolStepPicker({
+  toolName,
+  toolFilter,
+  mcpTools,
+  filteredMcpTools,
+  busy,
+  onFilterChange,
+  onSelectTool,
+  onManualNameChange,
+  onClearTool,
+}: {
+  toolName: string;
+  toolFilter: string;
+  mcpTools: McpToolOption[];
+  filteredMcpTools: McpToolOption[];
+  busy?: boolean;
+  onFilterChange: (value: string) => void;
+  onSelectTool: (name: string) => void;
+  onManualNameChange: (value: string) => void;
+  onClearTool: () => void;
+}) {
+  const list = filteredMcpTools.slice(0, MCP_TOOL_LIST_CAP);
+  const hiddenCount = Math.max(0, filteredMcpTools.length - list.length);
+  const catalogSelected = mcpTools.some((t) => t.name === toolName);
+
+  return (
+    <fieldset className="space-y-2.5" disabled={busy}>
+      <legend className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted">
+        MCP tool
+      </legend>
+      {toolName ? (
+        <div className="flex items-start gap-2 rounded-xl border border-accent/35 bg-accent/[0.06] px-3 py-2.5">
+          <IntegrationAppIcon
+            source={{
+              name: mcpTools.find((t) => t.name === toolName)?.serverName || toolName,
+            }}
+            size={22}
+            className="mt-0.5 rounded-md"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-text-muted">
+              Selected
+            </p>
+            <p className="mt-0.5 break-all font-mono text-xs leading-5 text-text-primary">
+              {toolName}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClearTool}
+            className="shrink-0 rounded-lg border border-border px-2 py-1 text-[11px] font-medium text-text-secondary hover:bg-surface-hover"
+            aria-label="Clear selected tool"
+          >
+            Clear
+          </button>
+        </div>
+      ) : (
+        <p className="text-xs leading-5 text-text-muted">
+          Pick a connected tool below, or enter a name manually if it is not listed yet.
+        </p>
+      )}
+      <label className="block space-y-1.5">
+        <span className="sr-only">Search MCP tools</span>
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted"
+            aria-hidden
+          />
+          <input
+            value={toolFilter}
+            disabled={busy}
+            placeholder={
+              mcpTools.length > 0
+                ? 'Search by tool or server name…'
+                : 'Search unavailable — connectors still loading'
+            }
+            onChange={(e) => onFilterChange(e.target.value)}
+            className="w-full rounded-xl border border-border bg-background py-2.5 pl-9 pr-3 text-sm text-text-primary placeholder:text-text-muted focus:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
+          />
+        </div>
+      </label>
+      <div
+        className="max-h-44 overflow-y-auto rounded-xl border border-border-muted bg-background"
+        role="listbox"
+        aria-label="MCP tools"
+      >
+        {mcpTools.length === 0 ? (
+          <p className="px-3 py-3 text-xs leading-5 text-text-muted">
+            No MCP tools loaded. Open Settings → Connectors, then return here.
+          </p>
+        ) : list.length === 0 ? (
+          <p className="px-3 py-3 text-xs leading-5 text-text-muted">
+            No tools match your search. Try fewer words or use manual entry below.
+          </p>
+        ) : (
+          list.map((t) => {
+            const active = toolName === t.name;
+            return (
+              <button
+                key={`${t.serverName || 'mcp'}:${t.name}`}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => onSelectTool(t.name)}
+                className={`flex w-full items-start gap-2 border-b border-border-muted/60 px-3 py-2.5 text-left last:border-b-0 ${
+                  active ? 'bg-accent/10' : 'hover:bg-surface-hover'
+                }`}
+              >
+                <IntegrationAppIcon
+                  source={{ name: t.serverName || t.name }}
+                  size={20}
+                  className="mt-0.5 rounded-md"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-all font-mono text-xs leading-5 text-text-primary">
+                    {t.name}
+                  </span>
+                  {t.serverName ? (
+                    <span className="text-[11px] text-text-muted">{t.serverName}</span>
+                  ) : null}
+                </span>
+              </button>
+            );
+          })
+        )}
+        {hiddenCount > 0 ? (
+          <p className="border-t border-border-muted/60 px-3 py-2 text-[11px] text-text-muted">
+            Showing {list.length} of {filteredMcpTools.length}. Narrow your search to see more.
+          </p>
+        ) : null}
+      </div>
+      <details className="rounded-xl border border-border-muted/80 bg-background-secondary/40 px-3 py-2">
+        <summary className="cursor-pointer text-xs font-medium text-text-secondary">
+          {catalogSelected ? 'Edit tool name manually' : 'Enter tool name manually'}
+        </summary>
+        <label className="mt-2 block space-y-1">
+          <span className="text-[10px] font-medium text-text-muted">Tool identifier</span>
+          <input
+            value={toolName}
+            disabled={busy}
+            placeholder="e.g. mcp__Hub__list_employees"
+            onChange={(e) => onManualNameChange(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-text-primary focus:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
+          />
+        </label>
+        <p className="mt-1.5 text-[11px] leading-4 text-text-muted">
+          Must match the MCP catalog name. Workflow runs call this tool directly.
+        </p>
+      </details>
+    </fieldset>
+  );
+}
+
 function NodeInspector({
   node,
   graph,
   busy,
+  layout = 'card',
+  registerStepFlush,
   onSaveFields,
   onAddAfter,
   onRemove,
@@ -1124,6 +1329,8 @@ function NodeInspector({
   node: WorkflowNode | null;
   graph: WorkflowGraph;
   busy?: boolean;
+  layout?: 'card' | 'drawer';
+  registerStepFlush?: (flush: (() => Promise<boolean>) | null) => void;
   onSaveFields: (
     nodeId: string,
     fields: {
@@ -1186,6 +1393,112 @@ function NodeInspector({
     setDirty(false);
   }, [node]);
 
+  const save = useCallback(async (): Promise<boolean> => {
+    if (!node) return true;
+    if (node.type === 'agent') {
+      let model: string | null = null;
+      let provider: string | null = null;
+      if (modelKey) {
+        const [p, ...rest] = modelKey.split('::');
+        provider = p || null;
+        model = rest.join('::') || null;
+      }
+      await onSaveFields(node.id, {
+        label,
+        prompt,
+        model,
+        provider,
+      });
+    } else if (node.type === 'tool') {
+      const trimmedName = toolName.trim();
+      if (!trimmedName) {
+        setArgsError('Tool name is required.');
+        return false;
+      }
+      const raw = argsText.trim();
+      let args: Record<string, unknown> | null = null;
+      if (raw) {
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            setArgsError('Arguments must be a JSON object (e.g. {"key": "value"}).');
+            return false;
+          }
+          args = parsed as Record<string, unknown>;
+        } catch {
+          setArgsError('Arguments must be valid JSON.');
+          return false;
+        }
+      }
+      setArgsError(null);
+      await onSaveFields(node.id, {
+        label,
+        toolName: trimmedName,
+        args,
+      });
+    } else if (node.type === 'approval' || node.type === 'notify') {
+      await onSaveFields(node.id, { label, message });
+    } else if (node.type === 'input') {
+      if (!prompt.trim()) {
+        setInputError('Prompt is required.');
+        return false;
+      }
+      if (inputFields.length === 0) {
+        setInputError('Add at least one field.');
+        return false;
+      }
+      const keys = new Set<string>();
+      for (const field of inputFields) {
+        const key = field.key.trim();
+        const fieldLabel = field.label.trim();
+        if (!key || !fieldLabel) {
+          setInputError('Each field needs a key and label.');
+          return false;
+        }
+        if (keys.has(key)) {
+          setInputError(`Duplicate field key: ${key}`);
+          return false;
+        }
+        keys.add(key);
+        if (field.kind === 'choice') {
+          const options = (field.options || []).map((o) => o.trim()).filter(Boolean);
+          if (options.length < 2) {
+            setInputError(`Choice field "${fieldLabel}" needs at least 2 options.`);
+            return false;
+          }
+        }
+      }
+      setInputError(null);
+      await onSaveFields(node.id, {
+        label,
+        prompt,
+        inputFields: inputFields.map((f) => ({
+          ...f,
+          key: f.key.trim(),
+          label: f.label.trim(),
+          options:
+            f.kind === 'choice'
+              ? (f.options || []).map((o) => o.trim()).filter(Boolean)
+              : undefined,
+          placeholder: f.kind === 'text' ? f.placeholder : undefined,
+        })),
+      });
+    } else {
+      await onSaveFields(node.id, { label });
+    }
+    setDirty(false);
+    return true;
+  }, [argsText, inputFields, label, message, modelKey, node, onSaveFields, prompt, toolName]);
+
+  useEffect(() => {
+    if (!registerStepFlush) return;
+    registerStepFlush(async () => {
+      if (!dirty) return true;
+      return save();
+    });
+    return () => registerStepFlush(null);
+  }, [dirty, registerStepFlush, save]);
+
   useEffect(() => {
     if (!window.electronAPI?.config?.listBackendModels) return;
     void window.electronAPI.config
@@ -1226,121 +1539,28 @@ function NodeInspector({
   const canRemove = node.type !== 'trigger' && (node.type !== 'agent' || agentCount > 1);
   const canSplit = node.type === 'agent' && (prompt.includes('\n\n') || prompt.trim().length > 80);
 
-  const save = async () => {
-    if (node.type === 'agent') {
-      let model: string | null = null;
-      let provider: string | null = null;
-      if (modelKey) {
-        const [p, ...rest] = modelKey.split('::');
-        provider = p || null;
-        model = rest.join('::') || null;
-      }
-      await onSaveFields(node.id, {
-        label,
-        prompt,
-        model,
-        provider,
-      });
-    } else if (node.type === 'tool') {
-      const trimmedName = toolName.trim();
-      if (!trimmedName) {
-        setArgsError('Tool name is required.');
-        return;
-      }
-      const raw = argsText.trim();
-      let args: Record<string, unknown> | null = null;
-      if (raw) {
-        try {
-          const parsed: unknown = JSON.parse(raw);
-          if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            setArgsError('Arguments must be a JSON object (e.g. {"key": "value"}).');
-            return;
-          }
-          args = parsed as Record<string, unknown>;
-        } catch {
-          setArgsError('Arguments must be valid JSON.');
-          return;
-        }
-      }
-      setArgsError(null);
-      await onSaveFields(node.id, {
-        label,
-        toolName: trimmedName,
-        args,
-      });
-    } else if (node.type === 'approval' || node.type === 'notify') {
-      await onSaveFields(node.id, { label, message });
-    } else if (node.type === 'input') {
-      if (!prompt.trim()) {
-        setInputError('Prompt is required.');
-        return;
-      }
-      if (inputFields.length === 0) {
-        setInputError('Add at least one field.');
-        return;
-      }
-      const keys = new Set<string>();
-      for (const field of inputFields) {
-        const key = field.key.trim();
-        const fieldLabel = field.label.trim();
-        if (!key || !fieldLabel) {
-          setInputError('Each field needs a key and label.');
-          return;
-        }
-        if (keys.has(key)) {
-          setInputError(`Duplicate field key: ${key}`);
-          return;
-        }
-        keys.add(key);
-        if (field.kind === 'choice') {
-          const options = (field.options || []).map((o) => o.trim()).filter(Boolean);
-          if (options.length < 2) {
-            setInputError(`Choice field "${fieldLabel}" needs at least 2 options.`);
-            return;
-          }
-        }
-      }
-      setInputError(null);
-      await onSaveFields(node.id, {
-        label,
-        prompt,
-        inputFields: inputFields.map((f) => ({
-          ...f,
-          key: f.key.trim(),
-          label: f.label.trim(),
-          options:
-            f.kind === 'choice'
-              ? (f.options || []).map((o) => o.trim()).filter(Boolean)
-              : undefined,
-          placeholder: f.kind === 'text' ? f.placeholder : undefined,
-        })),
-      });
-    } else {
-      await onSaveFields(node.id, { label });
-    }
-    setDirty(false);
-  };
+  const shellClass =
+    layout === 'drawer'
+      ? 'bg-background p-4'
+      : 'rounded-2xl border border-border-muted bg-background-secondary/40 p-4';
 
   return (
-    <div className="rounded-2xl border border-border-muted bg-background-secondary/40 p-4">
-      <div className="flex items-start gap-3">
-        <span
-          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${meta.tint}`}
-        >
-          <Icon className="h-5 w-5" />
-        </span>
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-semibold text-text-primary">Step settings</p>
-            <span className="rounded-md bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-text-muted">
-              {meta.label}
-            </span>
-          </div>
-          <p className="text-xs text-text-muted">{meta.blurb}</p>
+    <div className={shellClass}>
+      {layout === 'card' ? (
+        <div className="mb-3 flex items-center gap-2">
+          <span
+            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${meta.tint}`}
+          >
+            <Icon className="h-3.5 w-3.5" />
+          </span>
+          <p className="min-w-0 flex-1 text-sm font-semibold text-text-primary">Step settings</p>
+          <span className="shrink-0 rounded-md bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted">
+            {meta.label}
+          </span>
         </div>
-      </div>
+      ) : null}
 
-      <div className="mt-3 space-y-3">
+      <div className="space-y-3">
         <label className="block space-y-1">
           <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted">
             Label
@@ -1377,82 +1597,51 @@ function NodeInspector({
               <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted">
                 Model
               </span>
-              <select
+              <AppSelect
+                className="w-full"
                 value={modelKey}
                 disabled={busy}
-                onChange={(e) => {
-                  setModelKey(e.target.value);
+                onValueChange={(value) => {
+                  setModelKey(value);
                   setDirty(true);
                 }}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-text-primary focus:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
-              >
-                <option value="">Default (app model)</option>
-                {models.map((m) => (
-                  <option key={`${m.provider}:${m.id}`} value={`${m.provider}::${m.id}`}>
-                    {m.name || shortModelLabel(m.id)} · {m.provider}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: 'Default (app model)' },
+                  ...models.map((m) => ({
+                    value: `${m.provider}::${m.id}`,
+                    label: `${m.name || shortModelLabel(m.id)} · ${m.provider}`,
+                  })),
+                ]}
+              />
             </label>
           </>
         ) : null}
 
         {node.type === 'tool' ? (
           <>
-            <div className="space-y-2">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted">
-                Tool
-              </span>
-              <input
-                value={toolFilter}
-                disabled={busy}
-                placeholder="Filter MCP tools…"
-                onChange={(e) => setToolFilter(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-text-primary focus:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
-              />
-              <select
-                value={mcpTools.some((t) => t.name === toolName) ? toolName : ''}
-                disabled={busy}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  if (!next) return;
-                  setToolName(next);
-                  setArgsError(null);
-                  setDirty(true);
-                }}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-text-primary focus:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
-              >
-                <option value="">
-                  {mcpTools.length > 0 ? 'Select an MCP tool…' : 'No MCP tools loaded'}
-                </option>
-                {filteredMcpTools.map((t) => (
-                  <option key={`${t.serverName || 'mcp'}:${t.name}`} value={t.name}>
-                    {t.serverName ? `${t.name} · ${t.serverName}` : t.name}
-                  </option>
-                ))}
-              </select>
-              <label className="block space-y-1">
-                <span className="text-[10px] font-medium text-text-muted">
-                  Or type a custom tool name
-                </span>
-                <input
-                  value={toolName}
-                  disabled={busy}
-                  placeholder="e.g. list_employees"
-                  onChange={(e) => {
-                    setToolName(e.target.value);
-                    setArgsError(null);
-                    setDirty(true);
-                  }}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-text-primary focus:border-accent/40 focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
-                />
-              </label>
-              <p className="text-[11px] leading-4 text-text-muted">
-                {mcpTools.length > 0
-                  ? `${mcpTools.length} connected MCP tool${mcpTools.length === 1 ? '' : 's'} — pick one or type any name. Save step, then Save graph.`
-                  : 'Type a tool name (MCP tools appear when connectors are ready). Save step, then Save graph.'}
-              </p>
-            </div>
+            <McpToolStepPicker
+              toolName={toolName}
+              toolFilter={toolFilter}
+              mcpTools={mcpTools}
+              filteredMcpTools={filteredMcpTools}
+              busy={busy}
+              onFilterChange={(value) => setToolFilter(value)}
+              onSelectTool={(name) => {
+                setToolName(name);
+                setArgsError(null);
+                setDirty(true);
+              }}
+              onManualNameChange={(value) => {
+                setToolName(value);
+                setArgsError(null);
+                setDirty(true);
+              }}
+              onClearTool={() => {
+                setToolName('');
+                setArgsError(null);
+                setDirty(true);
+              }}
+            />
             <label className="block space-y-1">
               <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted">
                 Arguments (JSON)
@@ -1568,11 +1757,13 @@ function NodeInspector({
                     </label>
                     <label className="block space-y-1">
                       <span className="text-[10px] text-text-muted">Kind</span>
-                      <select
+                      <AppSelect
+                        className="w-full text-xs"
+                        triggerClassName="h-8 min-h-8 px-2 py-1.5"
                         value={field.kind}
                         disabled={busy}
-                        onChange={(e) => {
-                          const kind = e.target.value === 'choice' ? 'choice' : 'text';
+                        onValueChange={(value) => {
+                          const kind = value === 'choice' ? 'choice' : 'text';
                           setInputFields((prev) =>
                             prev.map((f, i) =>
                               i === index
@@ -1592,11 +1783,11 @@ function NodeInspector({
                           setInputError(null);
                           setDirty(true);
                         }}
-                        className="w-full rounded-lg border border-border bg-background-secondary px-2 py-1.5 text-xs text-text-primary focus:border-accent/40 focus:outline-none disabled:opacity-60"
-                      >
-                        <option value="text">Text</option>
-                        <option value="choice">Choice</option>
-                      </select>
+                        options={[
+                          { value: 'text', label: 'Text' },
+                          { value: 'choice', label: 'Choice' },
+                        ]}
+                      />
                     </label>
                   </div>
                   <label className="block space-y-1">
@@ -1688,9 +1879,9 @@ function NodeInspector({
                         setInputFields((prev) => prev.filter((_, i) => i !== index));
                         setDirty(true);
                       }}
-                      className="text-[11px] font-medium text-error hover:underline disabled:opacity-40"
+                      className="rounded-md border border-error/25 px-2 py-0.5 text-[11px] font-medium text-error hover:bg-error/10 disabled:opacity-40"
                     >
-                      Remove
+                      Remove field
                     </button>
                   </div>
                 </div>
@@ -1717,55 +1908,66 @@ function NodeInspector({
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {node.type !== 'trigger' ? (
-            <TooltipButton
-              type="button"
-              disabled={busy || !dirty}
-              onClick={() => void save()}
-              tooltip={
-                busy
-                  ? 'Busy…'
-                  : !dirty
-                    ? 'Edit a field to enable Save step'
-                    : 'Apply step changes to the draft graph'
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-            >
-              <Check className="h-3.5 w-3.5" />
-              Save step
-            </TooltipButton>
-          ) : null}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void onAddAfter(node.id)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-text-secondary hover:bg-surface-hover disabled:opacity-50"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add agent after
-          </button>
-          {canSplit ? (
+        <div
+          className={
+            layout === 'drawer'
+              ? 'sticky bottom-0 -mx-4 mt-4 space-y-2 border-t border-border-muted bg-background px-4 py-3'
+              : 'space-y-2'
+          }
+        >
+          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted">
+            {layout === 'drawer' ? 'What do you want to do?' : 'Actions'}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {node.type !== 'trigger' ? (
+              <TooltipButton
+                type="button"
+                disabled={busy || !dirty}
+                onClick={() => void save()}
+                tooltip={
+                  busy
+                    ? 'Busy…'
+                    : !dirty
+                      ? 'Edit a field to enable Save step'
+                      : 'Apply step changes to the draft graph'
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+              >
+                <Check className="h-3.5 w-3.5" />
+                Save step
+              </TooltipButton>
+            ) : null}
             <button
               type="button"
               disabled={busy}
-              onClick={() => void onSplit(node.id)}
+              onClick={() => void onAddAfter(node.id)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-text-secondary hover:bg-surface-hover disabled:opacity-50"
             >
-              Split into agents
+              <Plus className="h-3.5 w-3.5" />
+              Add agent after
             </button>
-          ) : null}
-          {canRemove ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onRemove(node.id)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-transparent px-2.5 py-1.5 text-xs font-medium text-error hover:bg-error/10 disabled:opacity-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Remove step
-            </button>
-          ) : null}
+            {canSplit ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onSplit(node.id)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-text-secondary hover:bg-surface-hover disabled:opacity-50"
+              >
+                Split into agents
+              </button>
+            ) : null}
+            {canRemove ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onRemove(node.id)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-transparent px-2.5 py-1.5 text-xs font-medium text-error hover:bg-error/10 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Remove step
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
 

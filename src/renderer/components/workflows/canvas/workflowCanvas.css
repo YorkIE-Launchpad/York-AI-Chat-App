@@ -1,5 +1,15 @@
 /* York-themed @xyflow/react overrides for workflow canvas */
 
+.workflow-graph-canvas .workflow-graph-flow,
+.workflow-graph-canvas .react-flow {
+  width: 100%;
+  height: 100%;
+}
+
+.workflow-graph-canvas .react-flow__node {
+  pointer-events: all;
+}
+
 .workflow-graph-canvas {
   --xy-node-border-default: var(--border-muted, rgba(128, 128, 128, 0.35));
   --xy-node-background-color-default: var(--background, #fff);
@@ -13,7 +23,11 @@
   --xy-controls-box-shadow: none;
   --xy-background-color: transparent;
   background:
-    radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--accent, #3d6b5a) 8%, transparent), transparent 45%),
+    radial-gradient(
+      circle at 20% 0%,
+      color-mix(in srgb, var(--accent, #3d6b5a) 8%, transparent),
+      transparent 45%
+    ),
     var(--background-secondary, transparent);
   border-radius: 1rem;
   overflow: hidden;
@@ -57,9 +71,13 @@
   border: 2px solid var(--background, #fff);
 }
 
+.workflow-palette-card {
+  min-width: 0;
+}
+
 .workflow-flow-node {
-  min-width: 9.5rem;
-  max-width: 11rem;
+  min-width: 8.25rem;
+  max-width: 9.5rem;
 }
 
 .workflow-flow-node.selected {

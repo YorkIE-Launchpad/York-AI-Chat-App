@@ -5,7 +5,12 @@ import { memo } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { FlowCanvasNodeData } from '../../../../shared/workflow-graph-xyflow';
 import { stepStatusDotClass } from '../WorkflowRunStatus';
-import { NODE_META } from './nodeMeta';
+import {
+  NODE_META,
+  WORKFLOW_KIND_LABEL,
+  WORKFLOW_NODE_ICON_BOX,
+  WORKFLOW_NODE_ICON_CLASS,
+} from './nodeMeta';
 
 export type WorkflowFlowNodeType = Node<FlowCanvasNodeData, 'workflow'>;
 
@@ -13,41 +18,41 @@ function WorkflowFlowNodeInner({ data, selected }: NodeProps<WorkflowFlowNodeTyp
   const meta = NODE_META[data.nodeType] || NODE_META.agent;
   const Icon = meta.icon;
   const runStatus = data.runStatus;
+  const validation = data.validationSeverity;
+
+  let borderClass = 'border-border-muted';
+  if (validation === 'error') borderClass = 'border-error/60';
+  else if (validation === 'warning') borderClass = 'border-amber-500/50';
+  else if (data.nodeType === 'approval') borderClass = 'border-accent/40';
 
   return (
     <div
-      className={`workflow-flow-node rounded-2xl border bg-background px-3 py-2.5 text-left shadow-soft transition ${
+      className={`workflow-flow-node rounded-xl border bg-background px-2.5 py-2 text-left shadow-card transition ${
         selected
-          ? `border-transparent selected ring-2 ${meta.ring}`
-          : data.nodeType === 'approval'
-            ? 'border-accent/40'
-            : 'border-border-muted'
+          ? `border-transparent selected ring-2 ${validation === 'error' ? 'ring-error/50' : validation === 'warning' ? 'ring-amber-500/40' : meta.ring}`
+          : borderClass
       }`}
     >
       <Handle type="target" position={Position.Left} className="!bg-accent" />
       <div className="flex items-start gap-2">
-        <span
-          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${meta.tint}`}
-        >
-          <Icon className="h-3.5 w-3.5" />
+        <span className={`${WORKFLOW_NODE_ICON_BOX} ${meta.tint}`}>
+          <Icon className={WORKFLOW_NODE_ICON_CLASS} aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted">
-              {meta.label}
-            </span>
+          <div className="flex items-center gap-1">
+            <span className={WORKFLOW_KIND_LABEL}>{meta.label}</span>
             {runStatus ? (
               <span
-                className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${stepStatusDotClass(runStatus)}`}
+                className={`inline-block size-1.5 shrink-0 rounded-full ${stepStatusDotClass(runStatus)}`}
                 title={runStatus}
               />
             ) : null}
           </div>
-          <p className="mt-0.5 line-clamp-2 text-xs font-medium leading-snug text-text-primary">
+          <p className="truncate text-[11px] font-medium leading-4 text-text-primary">
             {data.label}
           </p>
           {data.summary ? (
-            <p className="mt-1 line-clamp-2 text-[10px] leading-3.5 text-text-muted">{data.summary}</p>
+            <p className="truncate text-[10px] leading-3.5 text-text-muted">{data.summary}</p>
           ) : null}
         </div>
       </div>
