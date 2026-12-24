@@ -32,7 +32,16 @@ import {
 import { workflowWorkspaceLabel } from '../../../shared/workflows';
 import { isYorkLlmSelection, yorkLlmDisplayName } from '../../hooks/useYorkLlmModels';
 import { YORK_LLM_DISPLAY_NAME, YORK_LLM_PROVIDER } from '../../../shared/york-llm-config';
+import { AppSelect } from '../ui/AppSelect';
 import { TooltipButton } from '../ui/Tooltip';
+import { ScheduleTasksLibrary } from '../schedules/ScheduleTasksLibrary';
+import { cn } from '../../lib/cn';
+import {
+  workflowInsetClass,
+  workflowMetaTextClass,
+  workflowPanelClass,
+  workflowSectionLabelClass,
+} from '../workflows/workflowUi';
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
 
@@ -53,7 +62,14 @@ const SCHEDULE_TIME_SUGGESTIONS = [
   '22:30',
 ];
 
-export function SettingsSchedule({ isActive }: { isActive: boolean }) {
+export function SettingsSchedule({
+  isActive,
+  variant = 'settings',
+}: {
+  isActive: boolean;
+  variant?: 'settings' | 'automations';
+}) {
+  const isAutomations = variant === 'automations';
   const { t } = useTranslation();
   const workingDir = useAppStore((state) => state.workingDir);
   const activeDivision = useAppStore((state) => state.activeDivision);
@@ -483,441 +499,634 @@ export function SettingsSchedule({ isActive }: { isActive: boolean }) {
     });
   }
 
+  const formShellClass = isAutomations
+    ? cn(workflowPanelClass, 'overflow-hidden')
+    : 'rounded-lg border border-border bg-surface p-4 space-y-3';
+  const formBodyClass = isAutomations ? 'space-y-4 p-4 sm:p-5' : 'space-y-3';
+  const insetClass = isAutomations
+    ? cn(workflowInsetClass, 'space-y-3 p-3')
+    : 'rounded-lg border border-border bg-background p-3 space-y-3';
+  const insetSoftClass = isAutomations
+    ? cn(workflowInsetClass, 'space-y-2 p-3')
+    : 'rounded-lg border border-border bg-background px-3 py-2';
+  const fieldInputClass = isAutomations
+    ? 'w-full rounded-lg border border-border-muted bg-background px-3 py-2 text-sm text-text-primary focus:border-accent/40 focus:outline-none focus:ring-1 focus:ring-accent/15'
+    : 'w-full px-3 py-2 rounded-lg bg-background border border-border text-sm';
+  const surfaceInputClass = isAutomations
+    ? 'w-full rounded-lg border border-border-muted bg-background-secondary/30 px-3 py-2 text-sm focus:border-accent/40 focus:outline-none focus:ring-1 focus:ring-accent/15'
+    : 'w-full px-3 py-2 rounded-lg bg-surface border border-border text-sm';
+
+  const editingTask = editingId ? (tasks.find((task) => task.id === editingId) ?? null) : null;
+
+  const scheduleTaskMetaLine = (task: ScheduleTask) =>
+    t(`schedule.kindLabel.${task.kind ?? 'schedule'}`);
+  const scheduleNextRunLine = (task: ScheduleTask) =>
+    task.nextRunAt === null
+      ? t('schedule.nextRunNone')
+      : t('schedule.nextRun', { value: formatTime(task.nextRunAt) });
+
   return (
-    <div className="space-y-4">
+    <div className={isAutomations ? 'space-y-6' : 'space-y-4'}>
       {error && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-error/10 text-error text-sm">
+        <div className="flex items-center gap-2 rounded-lg bg-error/10 px-4 py-3 text-sm text-error">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           {renderLocalizedBannerMessage(error, t)}
         </div>
       )}
       {success && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-success/10 text-success text-sm">
+        <div className="flex items-center gap-2 rounded-lg bg-success/10 px-4 py-3 text-sm text-success">
           <CheckCircle className="w-4 h-4 flex-shrink-0" />
           {renderLocalizedBannerMessage(success, t)}
         </div>
       )}
 
-      <div className="rounded-lg border border-border bg-surface p-4 space-y-3">
-        <h4 className="text-sm font-medium text-text-primary">
-          {editingId ? t('schedule.editTitle') : t('schedule.createTitle')}
-        </h4>
-        <div className="rounded-lg border border-border bg-background px-3 py-2">
-          <div className="text-xs text-text-muted mb-1">{t('schedule.autoTitleLabel')}</div>
-          <div className="text-sm text-text-primary break-all">{previewTitle}</div>
-          {editingId && (
-            <div className="text-xs text-text-muted mt-2">
-              {promptChangedWhileEditing
-                ? t('schedule.autoTitleChangedHint')
-                : t('schedule.autoTitleUnchangedHint')}
-            </div>
-          )}
-        </div>
-        <textarea
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder={
-            taskKind === 'watch'
-              ? t('schedule.watchPromptPlaceholder')
-              : t('schedule.promptPlaceholder')
-          }
-          rows={3}
-          className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm"
-        />
-        <div className="grid gap-2 md:grid-cols-3">
-          <label className="text-sm text-text-secondary space-y-1">
-            <span>{t('schedule.taskKind')}</span>
-            <select
-              value={taskKind}
-              onChange={(e) => setTaskKind(e.target.value as TaskKind)}
-              className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm"
-            >
-              <option value="schedule">{t('schedule.kindSchedule')}</option>
-              <option value="loop">{t('schedule.kindLoop')}</option>
-              <option value="watch">{t('schedule.kindWatch')}</option>
-            </select>
-          </label>
-          {taskKind === 'loop' && (
-            <label className="flex items-center gap-2 text-sm text-text-secondary md:col-span-2">
-              <input
-                type="checkbox"
-                checked={bindActiveSession}
-                onChange={(e) => setBindActiveSession(e.target.checked)}
-                disabled={!activeSessionId}
-              />
-              {t('schedule.bindActiveSession')}
-            </label>
-          )}
-        </div>
-        {taskKind === 'watch' && (
-          <div className="rounded-lg border border-border bg-background p-3 space-y-3">
-            <div className="text-sm font-medium text-text-primary">{t('schedule.watchConfig')}</div>
-            <div className="grid gap-2 md:grid-cols-3">
-              <label className="text-sm text-text-secondary space-y-1">
-                <span>{t('schedule.watchCheckType')}</span>
-                <select
-                  value={watchCheckType}
-                  onChange={(e) => setWatchCheckType(e.target.value as WatchCheckType)}
-                  className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-sm"
-                >
-                  <option value="http">HTTP</option>
-                  <option value="command">Command</option>
-                  <option value="file">File</option>
-                  <option value="agent">Agent</option>
-                </select>
-              </label>
-              <label className="text-sm text-text-secondary space-y-1">
-                <span>{t('schedule.watchCompareMode')}</span>
-                <select
-                  value={watchCompareMode}
-                  onChange={(e) => setWatchCompareMode(e.target.value as WatchCompareMode)}
-                  className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-sm"
-                >
-                  <option value="hash">hash</option>
-                  <option value="status">status</option>
-                  <option value="jsonpath">jsonpath</option>
-                  <option value="regex">regex</option>
-                </select>
-              </label>
-              <label className="text-sm text-text-secondary space-y-1 md:col-span-1">
-                <span>
-                  {watchCheckType === 'http'
-                    ? t('schedule.watchUrl')
-                    : watchCheckType === 'command'
-                      ? t('schedule.watchCommand')
-                      : watchCheckType === 'file'
-                        ? t('schedule.watchPath')
-                        : t('schedule.watchAgentPrompt')}
-                </span>
-                <input
-                  value={watchTarget}
-                  onChange={(e) => setWatchTarget(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-sm"
-                  placeholder={
-                    watchCheckType === 'http'
-                      ? 'https://…'
-                      : watchCheckType === 'command'
-                        ? 'git status --porcelain'
-                        : watchCheckType === 'file'
-                          ? '/path/to/file'
-                          : 'Has the PR been merged?'
-                  }
-                />
-              </label>
-            </div>
-          </div>
+      <div
+        className={cn(
+          isAutomations && 'grid min-h-[28rem] gap-3 lg:grid-cols-[minmax(220px,280px)_1fr]'
         )}
-        <div className="rounded-lg border border-border bg-background p-3 space-y-2">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-sm font-medium text-text-primary">{t('schedule.workspace')}</div>
-              <div className="text-xs text-text-muted">{t('schedule.workspaceHint')}</div>
-            </div>
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-accent shrink-0">
-              {workspaceLabel}
-            </div>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              value={cwd}
-              onChange={(e) => setCwd(e.target.value)}
-              placeholder={t('schedule.cwdPlaceholder')}
-              className="w-full min-w-0 flex-1 px-3 py-2 rounded-lg bg-surface border border-border text-sm"
-            />
-            <div className="flex gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => void browseWorkspaceFolder()}
-                disabled={isLoading}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-sm text-text-secondary hover:bg-surface-hover disabled:opacity-50"
-              >
-                <FolderOpen className="w-3.5 h-3.5" />
-                {t('schedule.workspaceBrowse')}
-              </button>
-              <button
-                type="button"
-                onClick={applyCurrentWorkspace}
-                disabled={isLoading}
-                className="inline-flex items-center px-3 py-2 rounded-lg border border-border text-sm text-text-secondary hover:bg-surface-hover disabled:opacity-50"
-              >
-                {t('schedule.workspaceUseCurrent')}
-              </button>
-            </div>
-          </div>
-        </div>
-        <ScheduleModelSelector
-          value={modelSelection}
-          onChange={setModelSelection}
-          disabled={isLoading}
-        />
-        <div className="rounded-lg border border-border bg-background p-3 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="text-sm font-medium text-text-primary">
-                {t('schedule.executionTime')}
-              </div>
-              <div className="text-xs text-text-muted">{t('schedule.executionTimeHint')}</div>
-            </div>
-            <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border text-sm text-text-secondary">
-              <input
-                type="checkbox"
-                checked={enabled}
-                onChange={(e) => setEnabled(e.target.checked)}
-              />
-              {t('schedule.enabled')}
-            </label>
-          </div>
-          <div
-            className={`grid gap-2 ${scheduleMode === 'weekly' ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}
-          >
-            <ScheduleSelectMenu
-              label={t('schedule.mode')}
-              options={scheduleModeOptions}
-              value={scheduleMode}
-              onChange={(value) => setScheduleMode(value as ScheduleFormMode)}
-            />
-            {scheduleMode === 'weekly' && (
-              <ScheduleSelectMenu
-                label={t('schedule.weekday')}
-                options={weekdayOptions}
-                values={selectedWeekdays}
-                placeholder={t('schedule.weekdayPlaceholder')}
-                summary={selectedWeekdayLabels}
-                onToggle={(value) => {
-                  setSelectedWeekdays((current) =>
-                    toggleWeekdayValue(current, value as ScheduleWeekday)
-                  );
-                }}
-              />
-            )}
-            {(scheduleMode === 'daily' || scheduleMode === 'weekly') && (
-              <TimeMultiSelectMenu
-                label={t('schedule.times')}
-                values={selectedTimes}
-                placeholder={t('schedule.timePlaceholder')}
-                summary={selectedTimeLabels}
-                onAdd={(value) => setSelectedTimes((current) => toggleTimeValue(current, value))}
-                onRemove={(value) => setSelectedTimes((current) => toggleTimeValue(current, value))}
-              />
-            )}
-          </div>
-          {scheduleMode === 'legacy-interval' && (
-            <div className="rounded-lg border border-warning/20 bg-warning/10 px-3 py-2 text-xs text-warning">
-              {t('schedule.legacyIntervalNotice')}
-            </div>
-          )}
-          {(scheduleMode === 'once' || scheduleMode === 'legacy-interval') && (
-            <div className="space-y-2">
-              <div className="text-xs text-text-muted">
-                {scheduleMode === 'once'
-                  ? t('schedule.onceTimeLabel')
-                  : t('schedule.legacyStartTimeLabel')}
-              </div>
-              <input
-                type="datetime-local"
-                value={runAt}
-                onChange={(e) => setRunAt(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-sm"
-              />
-            </div>
-          )}
-          {scheduleMode === 'legacy-interval' && (
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                min={1}
-                value={repeatEvery}
-                onChange={(e) => setRepeatEvery(Math.max(1, Number(e.target.value) || 1))}
-                className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-sm"
-              />
-              <select
-                value={repeatUnit}
-                onChange={(e) => setRepeatUnit(e.target.value as ScheduleRepeatUnit)}
-                className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-sm"
-              >
-                <option value="minute">{t('schedule.repeatUnitMinute')}</option>
-                <option value="hour">{t('schedule.repeatUnitHour')}</option>
-                <option value="day">{t('schedule.repeatUnitDay')}</option>
-              </select>
-            </div>
-          )}
-          {scheduleMode === 'daily' && (
-            <div className="text-xs text-text-muted">{t('schedule.dailyHint')}</div>
-          )}
-          {scheduleMode === 'weekly' && (
-            <div className="text-xs text-text-muted">{t('schedule.weeklyHint')}</div>
-          )}
-          <div className="text-xs text-text-muted">{schedulePreview}</div>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={submitTask}
-            disabled={isLoading}
-            className="px-3 py-2 rounded-lg bg-accent text-white text-sm disabled:opacity-50"
-          >
-            {editingId ? t('schedule.saveChanges') : t('schedule.createTask')}
-          </button>
-          {editingId && (
-            <button
-              onClick={clearForm}
-              disabled={isLoading}
-              className="px-3 py-2 rounded-lg bg-surface-hover text-text-secondary text-sm disabled:opacity-50"
+      >
+        {isAutomations ? (
+          <ScheduleTasksLibrary
+            tasks={tasks}
+            selectedId={editingId}
+            isLoading={isLoading}
+            onSelect={editTask}
+            onNew={clearForm}
+            onRefresh={() => void loadTasks()}
+            taskMetaLine={scheduleTaskMetaLine}
+            nextRunLine={scheduleNextRunLine}
+            t={t}
+          />
+        ) : null}
+
+        <div className={cn(isAutomations && 'min-w-0 space-y-4')}>
+          <div className={formShellClass}>
+            <div
+              className={cn(
+                isAutomations && 'border-b border-border-muted px-4 py-2.5 sm:px-5',
+                !isAutomations && 'hidden'
+              )}
             >
-              {t('schedule.cancelEdit')}
-            </button>
-          )}
+              <p className={workflowSectionLabelClass}>
+                {editingId ? t('schedule.editTitle') : t('schedule.createTitle')}
+              </p>
+              <p className={cn('mt-0.5 break-all', workflowMetaTextClass)}>{previewTitle}</p>
+              {editingId ? (
+                <p className={cn('mt-1', workflowMetaTextClass)}>
+                  {promptChangedWhileEditing
+                    ? t('schedule.autoTitleChangedHint')
+                    : t('schedule.autoTitleUnchangedHint')}
+                </p>
+              ) : null}
+            </div>
+
+            {!isAutomations ? (
+              <h4 className="text-sm font-medium text-text-primary">
+                {editingId ? t('schedule.editTitle') : t('schedule.createTitle')}
+              </h4>
+            ) : null}
+            {!isAutomations ? (
+              <div className={insetSoftClass}>
+                <div className="text-xs text-text-muted mb-1">{t('schedule.autoTitleLabel')}</div>
+                <div className="text-sm text-text-primary break-all">{previewTitle}</div>
+                {editingId && (
+                  <div className="text-xs text-text-muted mt-2">
+                    {promptChangedWhileEditing
+                      ? t('schedule.autoTitleChangedHint')
+                      : t('schedule.autoTitleUnchangedHint')}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            <div className={formBodyClass}>
+              <textarea
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder={
+                  taskKind === 'watch'
+                    ? t('schedule.watchPromptPlaceholder')
+                    : t('schedule.promptPlaceholder')
+                }
+                rows={isAutomations ? 2 : 3}
+                className={cn(
+                  fieldInputClass,
+                  isAutomations && workflowInsetClass,
+                  'resize-y bg-transparent'
+                )}
+              />
+              <div className="grid gap-2 md:grid-cols-3">
+                <label className="text-sm text-text-secondary space-y-1">
+                  <span>{t('schedule.taskKind')}</span>
+                  <AppSelect
+                    className="w-full"
+                    value={taskKind}
+                    onValueChange={(value) => setTaskKind(value as TaskKind)}
+                    options={[
+                      { value: 'schedule', label: t('schedule.kindSchedule') },
+                      { value: 'loop', label: t('schedule.kindLoop') },
+                      { value: 'watch', label: t('schedule.kindWatch') },
+                    ]}
+                  />
+                </label>
+                {taskKind === 'loop' && (
+                  <label className="flex items-center gap-2 text-sm text-text-secondary md:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={bindActiveSession}
+                      onChange={(e) => setBindActiveSession(e.target.checked)}
+                      disabled={!activeSessionId}
+                    />
+                    {t('schedule.bindActiveSession')}
+                  </label>
+                )}
+              </div>
+              {taskKind === 'watch' && (
+                <div className={insetClass}>
+                  <p
+                    className={cn(
+                      isAutomations && workflowSectionLabelClass,
+                      !isAutomations && 'text-sm font-medium text-text-primary'
+                    )}
+                  >
+                    {t('schedule.watchConfig')}
+                  </p>
+                  <div className="grid gap-2 md:grid-cols-3">
+                    <label className="text-sm text-text-secondary space-y-1">
+                      <span>{t('schedule.watchCheckType')}</span>
+                      <AppSelect
+                        className="w-full"
+                        value={watchCheckType}
+                        onValueChange={(value) => setWatchCheckType(value as WatchCheckType)}
+                        options={[
+                          { value: 'http', label: 'HTTP' },
+                          { value: 'command', label: 'Command' },
+                          { value: 'file', label: 'File' },
+                          { value: 'agent', label: 'Agent' },
+                        ]}
+                      />
+                    </label>
+                    <label className="text-sm text-text-secondary space-y-1">
+                      <span>{t('schedule.watchCompareMode')}</span>
+                      <AppSelect
+                        className="w-full"
+                        value={watchCompareMode}
+                        onValueChange={(value) => setWatchCompareMode(value as WatchCompareMode)}
+                        options={[
+                          { value: 'hash', label: 'hash' },
+                          { value: 'status', label: 'status' },
+                          { value: 'jsonpath', label: 'jsonpath' },
+                          { value: 'regex', label: 'regex' },
+                        ]}
+                      />
+                    </label>
+                    <label className="text-sm text-text-secondary space-y-1 md:col-span-1">
+                      <span>
+                        {watchCheckType === 'http'
+                          ? t('schedule.watchUrl')
+                          : watchCheckType === 'command'
+                            ? t('schedule.watchCommand')
+                            : watchCheckType === 'file'
+                              ? t('schedule.watchPath')
+                              : t('schedule.watchAgentPrompt')}
+                      </span>
+                      <input
+                        value={watchTarget}
+                        onChange={(e) => setWatchTarget(e.target.value)}
+                        className={surfaceInputClass}
+                        placeholder={
+                          watchCheckType === 'http'
+                            ? 'https://…'
+                            : watchCheckType === 'command'
+                              ? 'git status --porcelain'
+                              : watchCheckType === 'file'
+                                ? '/path/to/file'
+                                : 'Has the PR been merged?'
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
+              <div className={insetClass}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p
+                      className={cn(
+                        isAutomations
+                          ? workflowSectionLabelClass
+                          : 'text-sm font-medium text-text-primary'
+                      )}
+                    >
+                      {t('schedule.workspace')}
+                    </p>
+                    <p className={cn('mt-0.5', workflowMetaTextClass)}>
+                      {t('schedule.workspaceHint')}
+                    </p>
+                  </div>
+                  <span className={cn('shrink-0', workflowMetaTextClass)}>{workspaceLabel}</span>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    value={cwd}
+                    onChange={(e) => setCwd(e.target.value)}
+                    placeholder={t('schedule.cwdPlaceholder')}
+                    className={cn(surfaceInputClass, 'min-w-0 flex-1')}
+                  />
+                  <div className="flex gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void browseWorkspaceFolder()}
+                      disabled={isLoading}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-sm text-text-secondary hover:bg-surface-hover disabled:opacity-50"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      {t('schedule.workspaceBrowse')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={applyCurrentWorkspace}
+                      disabled={isLoading}
+                      className="inline-flex items-center px-3 py-2 rounded-lg border border-border text-sm text-text-secondary hover:bg-surface-hover disabled:opacity-50"
+                    >
+                      {t('schedule.workspaceUseCurrent')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <ScheduleModelSelector
+                value={modelSelection}
+                onChange={setModelSelection}
+                disabled={isLoading}
+              />
+              <div className={insetClass}>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p
+                      className={cn(
+                        isAutomations
+                          ? workflowSectionLabelClass
+                          : 'text-sm font-medium text-text-primary'
+                      )}
+                    >
+                      {t('schedule.executionTime')}
+                    </p>
+                    <p className={cn('mt-0.5', workflowMetaTextClass)}>
+                      {t('schedule.executionTimeHint')}
+                    </p>
+                  </div>
+                  <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border text-sm text-text-secondary">
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      onChange={(e) => setEnabled(e.target.checked)}
+                    />
+                    {t('schedule.enabled')}
+                  </label>
+                </div>
+                <div
+                  className={`grid gap-2 ${scheduleMode === 'weekly' ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}
+                >
+                  <ScheduleSelectMenu
+                    label={t('schedule.mode')}
+                    options={scheduleModeOptions}
+                    value={scheduleMode}
+                    onChange={(value) => setScheduleMode(value as ScheduleFormMode)}
+                  />
+                  {scheduleMode === 'weekly' && (
+                    <ScheduleSelectMenu
+                      label={t('schedule.weekday')}
+                      options={weekdayOptions}
+                      values={selectedWeekdays}
+                      placeholder={t('schedule.weekdayPlaceholder')}
+                      summary={selectedWeekdayLabels}
+                      onToggle={(value) => {
+                        setSelectedWeekdays((current) =>
+                          toggleWeekdayValue(current, value as ScheduleWeekday)
+                        );
+                      }}
+                    />
+                  )}
+                  {(scheduleMode === 'daily' || scheduleMode === 'weekly') && (
+                    <TimeMultiSelectMenu
+                      label={t('schedule.times')}
+                      values={selectedTimes}
+                      placeholder={t('schedule.timePlaceholder')}
+                      summary={selectedTimeLabels}
+                      onAdd={(value) =>
+                        setSelectedTimes((current) => toggleTimeValue(current, value))
+                      }
+                      onRemove={(value) =>
+                        setSelectedTimes((current) => toggleTimeValue(current, value))
+                      }
+                    />
+                  )}
+                </div>
+                {scheduleMode === 'legacy-interval' && (
+                  <div className="rounded-lg border border-warning/20 bg-warning/10 px-3 py-2 text-xs text-warning">
+                    {t('schedule.legacyIntervalNotice')}
+                  </div>
+                )}
+                {(scheduleMode === 'once' || scheduleMode === 'legacy-interval') && (
+                  <div className="space-y-2">
+                    <div className="text-xs text-text-muted">
+                      {scheduleMode === 'once'
+                        ? t('schedule.onceTimeLabel')
+                        : t('schedule.legacyStartTimeLabel')}
+                    </div>
+                    <input
+                      type="datetime-local"
+                      value={runAt}
+                      onChange={(e) => setRunAt(e.target.value)}
+                      className={surfaceInputClass}
+                    />
+                  </div>
+                )}
+                {scheduleMode === 'legacy-interval' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      value={repeatEvery}
+                      onChange={(e) => setRepeatEvery(Math.max(1, Number(e.target.value) || 1))}
+                      className={surfaceInputClass}
+                    />
+                    <AppSelect
+                      className="w-full"
+                      value={repeatUnit}
+                      onValueChange={(value) => setRepeatUnit(value as ScheduleRepeatUnit)}
+                      options={[
+                        { value: 'minute', label: t('schedule.repeatUnitMinute') },
+                        { value: 'hour', label: t('schedule.repeatUnitHour') },
+                        { value: 'day', label: t('schedule.repeatUnitDay') },
+                      ]}
+                    />
+                  </div>
+                )}
+                {scheduleMode === 'daily' && (
+                  <div className="text-xs text-text-muted">{t('schedule.dailyHint')}</div>
+                )}
+                {scheduleMode === 'weekly' && (
+                  <div className="text-xs text-text-muted">{t('schedule.weeklyHint')}</div>
+                )}
+                <p className={workflowMetaTextClass}>{schedulePreview}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void submitTask()}
+                  disabled={isLoading}
+                  className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white transition hover:opacity-95 disabled:opacity-50"
+                >
+                  {editingId ? t('schedule.saveChanges') : t('schedule.createTask')}
+                </button>
+                {editingId ? (
+                  <button
+                    type="button"
+                    onClick={clearForm}
+                    disabled={isLoading}
+                    className="rounded-lg px-3 py-1.5 text-xs font-medium text-text-muted transition hover:bg-surface-hover hover:text-text-secondary disabled:opacity-50"
+                  >
+                    {t('schedule.cancelEdit')}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {isAutomations && editingTask ? (
+              <AutomationsScheduleTaskActions
+                task={editingTask}
+                isLoading={isLoading}
+                sessions={sessions}
+                t={t}
+                onToggle={() => void toggleTask(editingTask)}
+                onRunNow={() => void runNow(editingTask)}
+                onStop={() => void stopTaskRun(editingTask)}
+                onDelete={() => void deleteTask(editingTask)}
+              />
+            ) : null}
+          </div>
         </div>
       </div>
 
-      <div className="space-y-2">
-        <div className="text-xs text-text-muted">{t('schedule.listHint')}</div>
-        {tasks.length === 0 ? (
-          <div className="text-sm text-text-muted text-center py-6 border border-dashed border-border rounded-lg">
-            {t('schedule.empty')}
-          </div>
-        ) : (
-          tasks.map((task) => (
-            <div key={task.id} className="rounded-lg border border-border bg-surface p-3 space-y-2">
-              {(() => {
-                const lastRunSession = task.lastRunSessionId
-                  ? (sessions.find((session) => session.id === task.lastRunSessionId) ?? null)
-                  : null;
-                const isTaskRunning = lastRunSession?.status === 'running';
-                const lastRunStatusLabel = lastRunSession
-                  ? isTaskRunning
-                    ? t('schedule.statusRunning')
-                    : t('schedule.statusFinished')
-                  : task.lastRunSessionId
-                    ? t('schedule.statusUnknown')
-                    : t('schedule.statusNone');
-                const modelLabel = formatScheduledTaskModelLabel(task);
-                return (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-medium text-sm text-text-primary truncate">
-                          {task.title}
-                        </div>
-                        <div className="text-xs text-text-muted truncate">{task.prompt}</div>
-                        <div className="text-xs text-accent mt-0.5">
-                          {t(`schedule.kindLabel.${task.kind ?? 'schedule'}`)}
-                        </div>
-                      </div>
-                      <span
-                        className={`text-xs px-2 py-1 rounded ${task.enabled ? 'bg-success/10 text-success' : 'bg-surface-hover text-text-muted'}`}
-                      >
-                        {task.enabled ? t('schedule.taskEnabled') : t('schedule.taskDisabled')}
-                      </span>
-                    </div>
-                    <div className="text-xs text-text-muted">
-                      {task.nextRunAt === null
-                        ? t('schedule.nextRunNone')
-                        : t('schedule.nextRun', { value: formatTime(task.nextRunAt) })}
-                    </div>
-                    <div className="text-xs text-text-muted">
-                      {t('schedule.strategy', {
-                        value: formatScheduleRule(task, t, weekdayOptions),
-                      })}
-                    </div>
-                    <div className="text-xs text-text-muted">
-                      {task.lastRunAt === null
-                        ? t('schedule.lastRunNever')
-                        : t('schedule.lastRun', { value: formatTime(task.lastRunAt) })}
-                    </div>
-                    {task.kind === 'watch' && (
-                      <div className="text-xs text-text-muted">
-                        {task.lastCheckedAt
-                          ? t('schedule.watchLastChecked', {
-                              value: formatTime(task.lastCheckedAt),
-                              state:
-                                task.consecutiveUnchanged > 0
-                                  ? t('schedule.watchUnchanged')
-                                  : t('schedule.watchChanged'),
-                            })
-                          : t('schedule.watchNeverChecked')}
-                      </div>
-                    )}
-                    {task.kind === 'loop' && task.boundSessionId && (
-                      <div className="text-xs text-text-muted break-all">
-                        {t('schedule.boundSession', { value: task.boundSessionId })}
-                      </div>
-                    )}
-                    {task.lastRunSessionId && (
-                      <div className="text-xs text-text-muted break-all">
-                        {t('schedule.recentSession', { value: task.lastRunSessionId })}
-                      </div>
-                    )}
-                    <div className="text-xs text-text-muted">
-                      {t('schedule.sessionStatus', { value: lastRunStatusLabel })}
-                    </div>
-                    <div className="text-xs text-text-muted truncate" title={task.cwd}>
-                      {t('schedule.workspaceBound', {
-                        workspace: workflowWorkspaceLabel(bindingFromTask(task)),
-                        path: task.cwd || t('schedule.workspaceNoPath'),
-                      })}
-                    </div>
-                    <div className="text-xs text-text-muted truncate" title={modelLabel}>
-                      {t('schedule.modelLabel', { value: modelLabel })}
-                    </div>
-                    {task.lastError && (
-                      <div className="text-xs text-error break-all">
-                        {t('schedule.lastError', { value: task.lastError })}
-                      </div>
-                    )}
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        onClick={() => toggleTask(task)}
-                        disabled={isLoading}
-                        className="px-2 py-1 rounded bg-surface-hover text-xs text-text-secondary disabled:opacity-50"
-                      >
-                        {task.enabled ? t('schedule.disable') : t('schedule.enable')}
-                      </button>
-                      <button
-                        onClick={() => runNow(task)}
-                        disabled={isLoading}
-                        className="px-2 py-1 rounded bg-surface-hover text-xs text-text-secondary disabled:opacity-50"
-                      >
-                        {t('schedule.runNow')}
-                      </button>
-                      <TooltipButton
-                        onClick={() => stopTaskRun(task)}
-                        disabled={isLoading || !isTaskRunning}
-                        tooltip={
-                          isTaskRunning
-                            ? t('schedule.stopRunTitleActive')
-                            : t('schedule.stopRunTitleIdle')
-                        }
-                        className={`px-2 py-1 rounded text-xs disabled:opacity-50 ${
-                          isTaskRunning
-                            ? 'bg-warning/10 text-warning'
-                            : 'bg-surface-hover text-text-muted'
-                        }`}
-                      >
-                        {t('schedule.stopExecution')}
-                      </TooltipButton>
-                      <button
-                        onClick={() => editTask(task)}
-                        disabled={isLoading}
-                        className="px-2 py-1 rounded bg-surface-hover text-xs text-text-secondary disabled:opacity-50"
-                      >
-                        {t('schedule.edit')}
-                      </button>
-                      <button
-                        onClick={() => deleteTask(task)}
-                        disabled={isLoading}
-                        className="px-2 py-1 rounded bg-error/10 text-xs text-error disabled:opacity-50"
-                      >
-                        {t('schedule.delete')}
-                      </button>
-                    </div>
-                  </>
-                );
-              })()}
+      {!isAutomations ? (
+        <div className="space-y-2">
+          <div className="text-xs text-text-muted">{t('schedule.listHint')}</div>
+          {tasks.length === 0 ? (
+            <div className="text-sm text-text-muted text-center py-6 border border-dashed border-border rounded-lg">
+              {t('schedule.empty')}
             </div>
-          ))
-        )}
-      </div>
-      <SettingsCheckpoints />
+          ) : (
+            tasks.map((task) => (
+              <div
+                key={task.id}
+                className="rounded-lg border border-border bg-surface p-3 space-y-2"
+              >
+                {(() => {
+                  const lastRunSession = task.lastRunSessionId
+                    ? (sessions.find((session) => session.id === task.lastRunSessionId) ?? null)
+                    : null;
+                  const isTaskRunning = lastRunSession?.status === 'running';
+                  const lastRunStatusLabel = lastRunSession
+                    ? isTaskRunning
+                      ? t('schedule.statusRunning')
+                      : t('schedule.statusFinished')
+                    : task.lastRunSessionId
+                      ? t('schedule.statusUnknown')
+                      : t('schedule.statusNone');
+                  const modelLabel = formatScheduledTaskModelLabel(task);
+                  return (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium text-sm text-text-primary truncate">
+                            {task.title}
+                          </div>
+                          <div className="text-xs text-text-muted truncate">{task.prompt}</div>
+                          <div className="text-xs text-accent mt-0.5">
+                            {t(`schedule.kindLabel.${task.kind ?? 'schedule'}`)}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-xs px-2 py-1 rounded ${task.enabled ? 'bg-success/10 text-success' : 'bg-surface-hover text-text-muted'}`}
+                        >
+                          {task.enabled ? t('schedule.taskEnabled') : t('schedule.taskDisabled')}
+                        </span>
+                      </div>
+                      <div className="text-xs text-text-muted">
+                        {task.nextRunAt === null
+                          ? t('schedule.nextRunNone')
+                          : t('schedule.nextRun', { value: formatTime(task.nextRunAt) })}
+                      </div>
+                      <div className="text-xs text-text-muted">
+                        {t('schedule.strategy', {
+                          value: formatScheduleRule(task, t, weekdayOptions),
+                        })}
+                      </div>
+                      <div className="text-xs text-text-muted">
+                        {task.lastRunAt === null
+                          ? t('schedule.lastRunNever')
+                          : t('schedule.lastRun', { value: formatTime(task.lastRunAt) })}
+                      </div>
+                      {task.kind === 'watch' && (
+                        <div className="text-xs text-text-muted">
+                          {task.lastCheckedAt
+                            ? t('schedule.watchLastChecked', {
+                                value: formatTime(task.lastCheckedAt),
+                                state:
+                                  task.consecutiveUnchanged > 0
+                                    ? t('schedule.watchUnchanged')
+                                    : t('schedule.watchChanged'),
+                              })
+                            : t('schedule.watchNeverChecked')}
+                        </div>
+                      )}
+                      {task.kind === 'loop' && task.boundSessionId && (
+                        <div className="text-xs text-text-muted break-all">
+                          {t('schedule.boundSession', { value: task.boundSessionId })}
+                        </div>
+                      )}
+                      {task.lastRunSessionId && (
+                        <div className="text-xs text-text-muted break-all">
+                          {t('schedule.recentSession', { value: task.lastRunSessionId })}
+                        </div>
+                      )}
+                      <div className="text-xs text-text-muted">
+                        {t('schedule.sessionStatus', { value: lastRunStatusLabel })}
+                      </div>
+                      <div className="text-xs text-text-muted truncate" title={task.cwd}>
+                        {t('schedule.workspaceBound', {
+                          workspace: workflowWorkspaceLabel(bindingFromTask(task)),
+                          path: task.cwd || t('schedule.workspaceNoPath'),
+                        })}
+                      </div>
+                      <div className="text-xs text-text-muted truncate" title={modelLabel}>
+                        {t('schedule.modelLabel', { value: modelLabel })}
+                      </div>
+                      {task.lastError && (
+                        <div className="text-xs text-error break-all">
+                          {t('schedule.lastError', { value: task.lastError })}
+                        </div>
+                      )}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          onClick={() => toggleTask(task)}
+                          disabled={isLoading}
+                          className="px-2 py-1 rounded bg-surface-hover text-xs text-text-secondary disabled:opacity-50"
+                        >
+                          {task.enabled ? t('schedule.disable') : t('schedule.enable')}
+                        </button>
+                        <button
+                          onClick={() => runNow(task)}
+                          disabled={isLoading}
+                          className="px-2 py-1 rounded bg-surface-hover text-xs text-text-secondary disabled:opacity-50"
+                        >
+                          {t('schedule.runNow')}
+                        </button>
+                        <TooltipButton
+                          onClick={() => stopTaskRun(task)}
+                          disabled={isLoading || !isTaskRunning}
+                          tooltip={
+                            isTaskRunning
+                              ? t('schedule.stopRunTitleActive')
+                              : t('schedule.stopRunTitleIdle')
+                          }
+                          className={`px-2 py-1 rounded text-xs disabled:opacity-50 ${
+                            isTaskRunning
+                              ? 'bg-warning/10 text-warning'
+                              : 'bg-surface-hover text-text-muted'
+                          }`}
+                        >
+                          {t('schedule.stopExecution')}
+                        </TooltipButton>
+                        <button
+                          onClick={() => editTask(task)}
+                          disabled={isLoading}
+                          className="px-2 py-1 rounded bg-surface-hover text-xs text-text-secondary disabled:opacity-50"
+                        >
+                          {t('schedule.edit')}
+                        </button>
+                        <button
+                          onClick={() => deleteTask(task)}
+                          disabled={isLoading}
+                          className="px-2 py-1 rounded bg-error/10 text-xs text-error disabled:opacity-50"
+                        >
+                          {t('schedule.delete')}
+                        </button>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            ))
+          )}
+        </div>
+      ) : null}
+
+      <SettingsCheckpoints scope={isAutomations ? 'schedule-automations' : 'full'} />
+    </div>
+  );
+}
+
+function AutomationsScheduleTaskActions({
+  task,
+  isLoading,
+  sessions,
+  t,
+  onToggle,
+  onRunNow,
+  onStop,
+  onDelete,
+}: {
+  task: ScheduleTask;
+  isLoading: boolean;
+  sessions: ReturnType<typeof useAppStore.getState>['sessions'];
+  t: TFunction;
+  onToggle: () => void;
+  onRunNow: () => void;
+  onStop: () => void;
+  onDelete: () => void;
+}) {
+  const lastRunSession = task.lastRunSessionId
+    ? (sessions.find((session) => session.id === task.lastRunSessionId) ?? null)
+    : null;
+  const isTaskRunning = lastRunSession?.status === 'running';
+
+  return (
+    <div className="flex flex-wrap items-center gap-1 border-t border-border-muted px-4 py-2 sm:px-5">
+      <button
+        type="button"
+        onClick={onToggle}
+        disabled={isLoading}
+        className="rounded-md px-2.5 py-1.5 text-xs text-text-secondary transition hover:bg-surface-hover disabled:opacity-50"
+      >
+        {task.enabled ? t('schedule.disable') : t('schedule.enable')}
+      </button>
+      <button
+        type="button"
+        onClick={onRunNow}
+        disabled={isLoading}
+        className="rounded-md px-2.5 py-1.5 text-xs text-text-secondary transition hover:bg-surface-hover disabled:opacity-50"
+      >
+        {t('schedule.runNow')}
+      </button>
+      <TooltipButton
+        type="button"
+        onClick={onStop}
+        disabled={isLoading || !isTaskRunning}
+        tooltip={isTaskRunning ? t('schedule.stopRunTitleActive') : t('schedule.stopRunTitleIdle')}
+        className="rounded-md px-2.5 py-1.5 text-xs text-text-muted transition hover:bg-surface-hover disabled:opacity-50"
+      >
+        {t('schedule.stopExecution')}
+      </TooltipButton>
+      <button
+        type="button"
+        onClick={onDelete}
+        disabled={isLoading}
+        className="rounded-md px-2.5 py-1.5 text-xs text-error transition hover:bg-error/10 disabled:opacity-50"
+      >
+        {t('schedule.delete')}
+      </button>
     </div>
   );
 }
