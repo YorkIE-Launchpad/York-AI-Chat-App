@@ -1118,11 +1118,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     focus: (id: string | null) => ipcRenderer.invoke('workflows.focus', id),
     revise: (id: string, instruction: string) =>
       ipcRenderer.invoke('workflows.revise', id, instruction),
-    run: (id: string) => ipcRenderer.invoke('workflows.run', id),
+    run: (id: string, options?: { confirmDraft?: boolean }) =>
+      ipcRenderer.invoke('workflows.run', id, options),
     listRuns: (workflowId: string, limit?: number) =>
       ipcRenderer.invoke('workflows.listRuns', workflowId, limit),
     listAllRuns: (limit?: number) => ipcRenderer.invoke('workflows.listAllRuns', limit),
     getRun: (runId: string) => ipcRenderer.invoke('workflows.getRun', runId),
+    retryFromStep: (payload: { runId: string; nodeId: string }) =>
+      ipcRenderer.invoke('workflows.retryFromStep', payload),
+    previewCapture: (sessionId: string) =>
+      ipcRenderer.invoke('workflows.previewCapture', sessionId),
+    captureFromSession: (sessionId: string) =>
+      ipcRenderer.invoke('workflows.captureFromSession', sessionId),
     submitInput: (payload: { runId: string; nodeId: string; answers: Record<string, string> }) =>
       ipcRenderer.invoke('workflows.submitInput', payload),
     cancelInput: (payload: { runId: string; nodeId: string }) =>
@@ -2244,7 +2251,10 @@ declare global {
           id: string,
           instruction: string
         ) => Promise<import('../shared/workflows').WorkflowDefinition>;
-        run: (id: string) => Promise<{ runId: string; status: string }>;
+        run: (
+          id: string,
+          options?: { confirmDraft?: boolean }
+        ) => Promise<{ runId: string; status: string; alreadyRunning?: boolean }>;
         listRuns: (
           workflowId: string,
           limit?: number
@@ -2253,6 +2263,16 @@ declare global {
           limit?: number
         ) => Promise<import('../shared/workflows').WorkflowRunSummary[]>;
         getRun: (runId: string) => Promise<import('../shared/orchestration').CheckpointRun | null>;
+        retryFromStep: (payload: {
+          runId: string;
+          nodeId: string;
+        }) => Promise<{ runId: string; status: string }>;
+        previewCapture: (
+          sessionId: string
+        ) => Promise<import('../shared/workflow-session-capture').SessionCapturePreview>;
+        captureFromSession: (
+          sessionId: string
+        ) => Promise<{ workflow: import('../shared/workflows').WorkflowDefinition }>;
         submitInput: (payload: {
           runId: string;
           nodeId: string;

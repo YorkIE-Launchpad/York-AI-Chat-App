@@ -76,6 +76,47 @@ export function truncatePermissionInputPreview(
  * executes with this same object). Only string fields that already exist — top level or
  * one object level deep — may change, so edits can never add arguments or change types.
  */
+/** String payload keys that show the draft review UI (Slack message, email body, etc.). */
+export const PERMISSION_DRAFT_BODY_KEYS = new Set([
+  'text',
+  'message',
+  'body',
+  'content',
+  'comment',
+  'description',
+  'subject',
+  'title',
+  'summary',
+  'reply',
+  'note',
+  'notes',
+  'markdown',
+  'caption',
+  'text_body',
+  'html_body',
+  'body_text',
+]);
+
+/**
+ * Send/mutate tools with user-visible body text must never auto-approve on timeout.
+ */
+export function permissionInputRequiresExplicitAllow(input: Record<string, unknown>): boolean {
+  const visit = (obj: Record<string, unknown>, depth: number): boolean => {
+    if (depth > 2) return false;
+    for (const [key, value] of Object.entries(obj)) {
+      const lower = key.toLowerCase();
+      if (PERMISSION_DRAFT_BODY_KEYS.has(lower) && typeof value === 'string' && value.trim()) {
+        return true;
+      }
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        if (visit(value as Record<string, unknown>, depth + 1)) return true;
+      }
+    }
+    return false;
+  };
+  return visit(input, 0);
+}
+
 export function applyPermissionEdits(
   input: Record<string, unknown>,
   edits: Record<string, unknown>

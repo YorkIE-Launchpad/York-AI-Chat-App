@@ -3,6 +3,7 @@ import {
   applyPermissionEdits,
   PERMISSION_ASK_TIMEOUT_MS,
   PERMISSION_AUTO_APPROVE_MS,
+  permissionInputRequiresExplicitAllow,
   truncatePermissionInputPreview,
 } from '../../shared/permission-policy';
 
@@ -56,5 +57,10 @@ describe('permission-policy', () => {
       count: 2,
       fields: { summary: 'New', priority: 'High' },
     });
+  });
+
+  it('permissionInputRequiresExplicitAllow is true when a draft body field is present', () => {
+    expect(permissionInputRequiresExplicitAllow({ channel: 'C1', text: 'hi' })).toBe(true);
+    expect(permissionInputRequiresExplicitAllow({ channel: 'C1', limit: 5 })).toBe(false);
   });
 });
