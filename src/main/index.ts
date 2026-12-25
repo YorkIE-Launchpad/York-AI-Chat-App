@@ -117,6 +117,7 @@ import { MemoryService } from './memory/memory-service';
 import { MemoryExtension } from './memory/memory-extension';
 import { bindConnectorMemoryService, bindConnectorWikiIngest } from './connectors/connector-memory';
 import { connectorManager } from './connectors/connector-manager';
+import { connectorTokenStore } from './connectors/connector-token-store';
 import { MeetingService } from './meetings/meeting-service';
 import { LiveAssistService } from './meetings/live-assist-service';
 import {
@@ -205,8 +206,44 @@ import {
   sweepOrphanedWorkflowSchedules,
 } from './workflows/workflow-schedule-bridge';
 import {
+  isWorkflowInputAlreadyResolved,
+  markWorkflowWaitResolved,
+} from './workflows/workflow-hitl';
+import { WorkflowPermissionGate } from './workflows/workflow-permission-gate';
+import {
+  finalizeWorkflowApprovalSlackMessage,
+  type WorkflowSlackApprovalInboxDeps,
+} from './workflows/workflow-slack-approval-inbox';
+import {
+  consumeLaunchWorkflowHitlDeepLinkArgv,
+  installWorkflowHitlDeepLinkListeners,
+  setWorkflowHitlDeepLinkHandler,
+  workflowHitlToolUseId,
+  type WorkflowHitlDeepLinkPayload,
+} from './workflows/workflow-hitl-deeplink';
+import { parseWorkflowApprovalSlackRef } from '../shared/workflow-slack';
+import {
+  executeWorkflowToolStep,
+  WorkflowRunAbortedError,
+  workflowPermissionSessionId,
+} from './workflows/workflow-tool-step';
+import {
+  collectWorkflowAgentSessionIds,
+  linkWorkflowAgentSession,
+  unlinkWorkflowAgentSession,
+  workflowRunIdForAgentSession,
+} from './workflows/workflow-agent-session-bridge';
+import { WorkflowChannelTriggerService } from './workflows/workflow-channel-trigger';
+import {
+  sendWorkflowSlackNotification,
+  WorkflowSlackNotifyError,
+} from './workflows/workflow-slack-notify';
+import { isSlackChannelTarget } from '../shared/workflow-slack';
+import {
+  mergeWorkflowBindingUpdate,
   parseWorkflowSchedulePrompt,
   formatWorkflowSessionTitle,
+  isWorkflowAgentExecutionContext,
   workflowBindingToStartOptions,
   type WorkflowBinding,
   type WorkflowGraph,
@@ -254,6 +291,7 @@ import {
   upsertToolPermission,
   rememberAlwaysAllow,
   getPermissionRules,
+  markStrictRemoteSession,
 } from './config/permission-rules-store';
 import {
   setMcpWriteAccessEnabled,
@@ -528,6 +566,7 @@ let knowledgeBaseService: KnowledgeBaseService | null = null;
 let summaryTreeService: SummaryTreeService | null = null;
 let checkpointService: CheckpointService | null = null;
 let workflowService: WorkflowService | null = null;
+let workflowChannelTriggers: WorkflowChannelTriggerService | null = null;
 let scheduledTaskManager: ScheduledTaskManager | null = null;
 let chatLoopManager: ChatLoopManager | null = null;
 let matterService: MatterService | null = null;
@@ -603,14 +642,176 @@ function wireCollabSyncService(): void {
   }
 }
 
-/** Pending workflow approval resolvers keyed by runId:nodeId. */
-const pendingWorkflowApprovals = new Map<string, (decision: 'allow' | 'deny') => void>();
+/** Workflow HITL permission prompts (tool ask + approval nodes). */
+let workflowPermissionGate: WorkflowPermissionGate | null = null;
+
+function getSlackApprovalInboxDeps(): WorkflowSlackApprovalInboxDeps {
+  return {
+    auth: {
+      isConnected: () => connectorManager.isConnected('slack'),
+      getAccountId: () => connectorManager.getAccountId('slack'),
+      getToken: async () => {
+        const record = await connectorManager.ensureFreshAccessToken('slack');
+        return { accessToken: record.accessToken, scope: record.scope };
+      },
+    },
+  };
+}
+
+async function finalizeWorkflowApprovalSlackForRun(
+  runId: string,
+  decision: 'allow' | 'deny'
+): Promise<void> {
+  const run = checkpointService?.get(runId);
+  if (!run) return;
+  const ref = parseWorkflowApprovalSlackRef(run.payload);
+  if (!ref) return;
+  const label =
+    decision === 'allow'
+      ? ':white_check_mark: *Approved* — this run continued in GrowthOS.'
+      : ':no_entry_sign: *Rejected* — this run was stopped in GrowthOS.';
+  await finalizeWorkflowApprovalSlackMessage({
+    deps: getSlackApprovalInboxDeps(),
+    ref,
+    statusLabel: label,
+  });
+}
+
+function recordWorkflowApprovalResolution(toolUseId: string, decision: 'allow' | 'deny'): void {
+  const colon = toolUseId.indexOf(':');
+  if (colon <= 0 || !checkpointService) return;
+  const wfRunId = toolUseId.slice(0, colon);
+  const wfNodeId = toolUseId.slice(colon + 1);
+  markWorkflowWaitResolved(checkpointService, wfRunId, wfNodeId, {
+    at: Date.now(),
+    kind: 'approval',
+    decision,
+  });
+}
+
+function getWorkflowPermissionGate(): WorkflowPermissionGate {
+  if (!workflowPermissionGate) {
+    workflowPermissionGate = new WorkflowPermissionGate((event) => {
+      sendToRenderer(event as ServerEvent);
+    });
+    workflowPermissionGate.setOnResolved((toolUseId, decision) => {
+      const colon = toolUseId.indexOf(':');
+      if (colon <= 0) return;
+      const runId = toolUseId.slice(0, colon);
+      void finalizeWorkflowApprovalSlackForRun(runId, decision);
+    });
+  }
+  return workflowPermissionGate;
+}
+
+function handleWorkflowHitlDeepLink(payload: WorkflowHitlDeepLinkPayload): void {
+  const toolUseId = workflowHitlToolUseId(payload.runId, payload.nodeId);
+
+  if (payload.decision === 'open') {
+    focusAndNavigate('workflows', { win: mainWindow });
+    return;
+  }
+
+  if (isWorkflowRunCancelled(payload.runId) && payload.decision !== 'snooze') {
+    showOsNotification({
+      tag: 'Workflow',
+      title: 'Workflow approval',
+      body: 'This run is no longer waiting for approval.',
+    });
+    return;
+  }
+
+  if (payload.decision === 'snooze') {
+    getWorkflowPermissionGate().hold(toolUseId);
+    const run = checkpointService?.get(payload.runId);
+    const ref = run ? parseWorkflowApprovalSlackRef(run.payload) : null;
+    if (ref) {
+      void finalizeWorkflowApprovalSlackMessage({
+        deps: getSlackApprovalInboxDeps(),
+        ref,
+        statusLabel:
+          ':hourglass_flowing_sand: *Snoozed* — still waiting in GrowthOS when you are ready.',
+      });
+    }
+    showOsNotification({
+      tag: 'Workflow',
+      title: 'Approval snoozed',
+      body: 'The run is still paused. Approve or reject when you are ready.',
+      onClick: () => focusAndNavigate('workflows', { win: mainWindow }),
+    });
+    return;
+  }
+
+  const permissionResult = payload.decision === 'allow' ? 'allow' : 'deny';
+  const gateDecision = getWorkflowPermissionGate().respond(toolUseId, permissionResult);
+  if (gateDecision === null) {
+    showOsNotification({
+      tag: 'Workflow',
+      title: 'Workflow approval',
+      body: 'This approval was already handled.',
+    });
+    return;
+  }
+  recordWorkflowApprovalResolution(toolUseId, gateDecision);
+  focusAndNavigate('workflows', { win: mainWindow });
+}
 
 /** Pending workflow input resolvers keyed by runId:nodeId. */
 const pendingWorkflowInputs = new Map<
   string,
   (result: { kind: 'submitted'; answers: Record<string, string> } | { kind: 'cancelled' }) => void
 >();
+
+function rejectPendingWorkflowPromptsForRun(runId: string): void {
+  getWorkflowPermissionGate().rejectAllForRun(runId);
+  for (const [key, resolve] of pendingWorkflowInputs) {
+    if (!key.startsWith(`${runId}:`)) continue;
+    pendingWorkflowInputs.delete(key);
+    resolve({ kind: 'cancelled' });
+  }
+}
+
+function stopWorkflowAgentSessionsForRun(run: CheckpointRun): void {
+  if (run.kind !== 'workflow' || !sessionManager) return;
+  const sessionIds = collectWorkflowAgentSessionIds({
+    id: run.id,
+    payload: run.payload as { sessionId?: unknown; steps?: unknown },
+  });
+  for (const sessionId of sessionIds) {
+    unlinkWorkflowAgentSession(sessionId);
+    sessionManager.stopSession(sessionId);
+  }
+}
+
+/** Cancel a workflow (or other) checkpoint run and stop any linked workflow agent chats. */
+function cancelWorkflowRunFully(runId: string): boolean {
+  if (!checkpointService) return false;
+  const existing = checkpointService.get(runId);
+  if (!existing) return false;
+
+  if (
+    existing.status !== 'running' &&
+    existing.status !== 'paused_for_approval' &&
+    existing.status !== 'paused_for_input'
+  ) {
+    if (existing.status === 'cancelled') {
+      stopWorkflowAgentSessionsForRun(existing);
+    }
+    return false;
+  }
+
+  const cancelled = checkpointService.cancel(runId);
+  if (!cancelled) return false;
+
+  rejectPendingWorkflowPromptsForRun(runId);
+  stopWorkflowAgentSessionsForRun(cancelled);
+  return true;
+}
+
+function isWorkflowRunCancelled(runId: string): boolean {
+  const run = checkpointService?.get(runId);
+  return !run || run.status === 'cancelled';
+}
 
 /** Wait until a chat session reaches idle or error (agent turn finished). */
 function waitForSessionIdleOrError(sessionId: string): Promise<void> {
@@ -639,7 +840,8 @@ async function executeTaskMaybeWorkflow(task: {
 }): Promise<{ sessionId: string } | null> {
   const workflowId = parseWorkflowSchedulePrompt(task.prompt);
   if (!workflowId || !workflowService) return null;
-  const result = await workflowService.run(workflowId);
+  markStrictRemoteSession(workflowPermissionSessionId(workflowId));
+  const result = await workflowService.run(workflowId, { triggerSource: 'schedule' });
   return { sessionId: result.runId };
 }
 
@@ -1104,6 +1306,8 @@ consumeLaunchDeepLinkArgv(process.argv);
 registerVoiceDeepLinkProtocol();
 installVoiceDeepLinkListeners();
 consumeLaunchVoiceDeepLinkArgv(process.argv);
+installWorkflowHitlDeepLinkListeners();
+consumeLaunchWorkflowHitlDeepLinkArgv(process.argv);
 
 // macOS Media Session / Music TCC mitigations run in bootstrap-app-data (imported
 // first) so Chromium never probes MediaPlayer or ~/Music during startup.
@@ -1811,8 +2015,8 @@ function showMeetingOsNotification(options: { title: string; body: string }): vo
   });
 }
 
-/** Matches the left inset reserved by the renderer title bar (`pl-20`). */
-const MAC_TRAFFIC_LIGHT_POSITION = { x: 16, y: 12 };
+/** Matches renderer title bar (`pl-20`, `--growthos-titlebar-inset-top` on darwin). */
+const MAC_TRAFFIC_LIGHT_POSITION = { x: 16, y: 14 };
 
 /**
  * `hiddenInset` leaves an invisible titlebar toolbar. After several zoom,
@@ -3308,6 +3512,7 @@ app
     voiceButtonsController.registerIpc();
     voiceButtonsController.syncFromConfig();
     setVoiceDeepLinkHandler((action) => voiceController.handleDeepLink(action));
+    setWorkflowHitlDeepLinkHandler(handleWorkflowHitlDeepLink);
     buildMacMenu();
     setupTray();
     registerAskGrowthOSShortcut();
@@ -3569,7 +3774,7 @@ app
           undefined,
           {
             ...validatedDivision,
-            autoApproveToolPermissions: true,
+            strictRemote: true,
             ...(lockedModel
               ? {
                   model: lockedModel,
@@ -3579,55 +3784,107 @@ app
               : {}),
           }
         );
+        linkWorkflowAgentSession(runId, started.id);
         sendToRenderer({
           type: 'session.update',
           payload: { sessionId: started.id, updates: started },
         });
+        markStrictRemoteSession(started.id);
         // Persist session early so Run details can open chat while the step runs
         checkpointService?.checkpoint(runId, nodeId, { sessionId: started.id });
 
-        await waitForSessionIdleOrError(started.id);
-
-        const sessions = sessionManager.listSessions();
-        const current = sessions.find((s) => s.id === started.id);
-        if (current?.status === 'error') {
-          throw new Error(`Workflow agent session failed (${started.id})`);
-        }
-
-        let summary: string | null = null;
         try {
-          summary = extractAssistantText(sessionManager.getMessages(started.id));
-          if (summary && summary.length > 8000) summary = summary.slice(0, 8000);
-        } catch {
-          summary = null;
+          await waitForSessionIdleOrError(started.id);
+
+          if (isWorkflowRunCancelled(runId)) {
+            throw new WorkflowRunAbortedError();
+          }
+
+          const sessions = sessionManager.listSessions();
+          const current = sessions.find((s) => s.id === started.id);
+          if (current?.status === 'error') {
+            throw new Error(`Workflow agent session failed (${started.id})`);
+          }
+
+          let summary: string | null = null;
+          try {
+            summary = extractAssistantText(sessionManager.getMessages(started.id));
+            if (summary && summary.length > 8000) summary = summary.slice(0, 8000);
+          } catch {
+            summary = null;
+          }
+
+          const stepLabelText = (stepLabel || 'Agent step').trim() || 'Agent step';
+          showOsNotification({
+            tag: 'Workflow',
+            title: `${workflowName} · ${stepLabelText}`,
+            body: truncateNotifyBody(summary || 'Step finished'),
+            onClick: () => {
+              focusAndNavigate('session', { sessionId: started.id, win: mainWindow });
+            },
+          });
+
+          return { sessionId: started.id, summary };
+        } finally {
+          unlinkWorkflowAgentSession(started.id);
         }
-
-        const stepLabelText = (stepLabel || 'Agent step').trim() || 'Agent step';
-        showOsNotification({
-          tag: 'Workflow',
-          title: `${workflowName} · ${stepLabelText}`,
-          body: truncateNotifyBody(summary || 'Step finished'),
-          onClick: () => {
-            focusAndNavigate('session', { sessionId: started.id, win: mainWindow });
+      },
+      runToolStep: async ({ workflowId, runId, nodeId, toolName, args }) => {
+        const mcpManager = sessionManager?.getMCPManager();
+        if (!mcpManager) {
+          throw new Error('MCP is not available. Connect MCP servers in Settings, then retry.');
+        }
+        return executeWorkflowToolStep({
+          mcpManager,
+          workflowId,
+          runId,
+          nodeId,
+          toolName,
+          args,
+          requestPermission: async ({
+            sessionId,
+            toolUseId,
+            toolName: mcpTool,
+            args: toolArgs,
+            message,
+          }) => {
+            const decision = await getWorkflowPermissionGate().request({
+              sessionId,
+              toolUseId,
+              toolName: mcpTool,
+              input: { ...toolArgs, _workflowMessage: message, runId, nodeId, workflowId },
+            });
+            if (isWorkflowRunCancelled(runId)) return 'deny';
+            return decision;
           },
+          isRunCancelled: () => isWorkflowRunCancelled(runId),
         });
-
-        return { sessionId: started.id, summary };
       },
       requestApproval: async ({ runId, nodeId, message, workflowId }) => {
+        if (isWorkflowRunCancelled(runId)) return 'deny';
         const key = `${runId}:${nodeId}`;
-        sendToRenderer({
-          type: 'permission.request',
-          payload: {
-            sessionId: `workflow:${workflowId}`,
-            toolUseId: key,
-            toolName: 'workflow_approval',
-            input: { message, runId, nodeId, workflowId },
-          },
+        const def = workflowService?.get(workflowId);
+        const workflowName = def?.name || 'Workflow';
+        if (configStore.get('desktopNotificationsEnabled') !== false) {
+          showOsNotification({
+            tag: 'Workflow',
+            title: `${workflowName} · Needs approval`,
+            body: truncateNotifyBody(
+              message || 'Allow or deny this step in the permission banner.'
+            ),
+            onClick: () => {
+              focusAndNavigate('workflows', { win: mainWindow });
+            },
+          });
+        }
+        const decision = await getWorkflowPermissionGate().request({
+          sessionId: `workflow:${workflowId}`,
+          toolUseId: key,
+          toolName: 'workflow_approval',
+          input: { message, runId, nodeId, workflowId },
         });
-        return await new Promise<'allow' | 'deny'>((resolve) => {
-          pendingWorkflowApprovals.set(key, resolve);
-        });
+        if (isWorkflowRunCancelled(runId)) return 'deny';
+        return decision;
       },
       requestUserInput: async ({ runId, nodeId, prompt, fields, workflowId, label }) => {
         const key = `${runId}:${nodeId}`;
@@ -3660,10 +3917,36 @@ app
           pendingWorkflowInputs.set(key, resolve);
         });
       },
-      notify: async ({ message, workflowId }) => {
-        log(`[Workflow] Notify: ${message}`);
+      notify: async ({ message, workflowId, channel, runId }) => {
+        if (runId && isWorkflowRunCancelled(runId)) return;
         const def = workflowService?.get(workflowId);
         const workflowName = def?.name || 'Workflow';
+        if (channel && isSlackChannelTarget(channel)) {
+          try {
+            await sendWorkflowSlackNotification(
+              { message, channel, workflowName },
+              {
+                auth: {
+                  isConnected: () => connectorManager.isConnected('slack'),
+                  getAccountId: () => connectorManager.getAccountId('slack'),
+                  getToken: async () => {
+                    const record = await connectorManager.ensureFreshAccessToken('slack');
+                    return { accessToken: record.accessToken, scope: record.scope };
+                  },
+                },
+              }
+            );
+          } catch (error) {
+            if (error instanceof WorkflowSlackNotifyError) {
+              throw error;
+            }
+            throw new WorkflowSlackNotifyError(
+              error instanceof Error ? error.message : String(error)
+            );
+          }
+        }
+
+        log(`[Workflow] Notify: ${message}`);
         showOsNotification({
           tag: 'Workflow',
           title: workflowName,
@@ -3697,8 +3980,44 @@ app
     });
 
     checkpointService?.registerResumer('workflow', async (run: CheckpointRun) => {
-      await workflowService?.resumeRun(run.id);
+      await workflowService?.resumeRunAfterBoot(run.id);
     });
+
+    workflowChannelTriggers = new WorkflowChannelTriggerService();
+    workflowChannelTriggers.configure({
+      isSlackConnected: () => connectorManager.isConnected('slack'),
+      getSlackTeamId: () => {
+        if (!connectorManager.isConnected('slack')) return null;
+        return connectorTokenStore.load('slack')?.workspaceId ?? null;
+      },
+      getSlackAccountId: () => connectorManager.getAccountId('slack'),
+      getAccessToken: async () => {
+        const record = await connectorManager.ensureFreshAccessToken('slack');
+        return record.accessToken;
+      },
+      onRunWorkflow: async (request) => {
+        if (!workflowService) return;
+        markStrictRemoteSession(workflowPermissionSessionId(request.workflowId));
+        await workflowService.run(request.workflowId, {
+          triggerDedupeKey: request.dedupeKey,
+          triggerSource: 'slack_channel',
+          slackTrigger: {
+            teamId: request.event.teamId,
+            channelId: request.event.channelId,
+            channelRef: request.event.channelRef,
+            messageTs: request.event.messageTs,
+            text: request.event.text,
+            userId: request.event.userId,
+          },
+        });
+      },
+    });
+    if (workflowService) {
+      workflowService.setChannelTriggerService(workflowChannelTriggers);
+      void workflowChannelTriggers.bootstrap(workflowService.list()).then(() => {
+        workflowChannelTriggers?.start();
+      });
+    }
 
     void checkpointService
       ?.bootResume()
@@ -7742,7 +8061,7 @@ ipcMain.handle('checkpoints.resume', async (_event, id: string) => {
 });
 ipcMain.handle('checkpoints.cancel', (_event, id: string) => {
   if (!checkpointService) throw new Error('Checkpoint service not initialized');
-  return checkpointService.cancel(id);
+  return cancelWorkflowRunFully(id);
 });
 
 // ── Workflows (M4) ───────────────────────────────────────────────────────────
@@ -7761,6 +8080,66 @@ ipcMain.handle('workflows.revise', async (_event, id: string, instruction: strin
   if (text.length < 3) throw new Error('Describe the change in a few words.');
   const result = await workflowService.revise({ workflowId: id, instruction: text });
   return result.workflow;
+});
+function workflowCaptureToolCatalogFromSessionManager(): import('../shared/workflow-session-capture').WorkflowCaptureToolRef[] {
+  const tools = sessionManager?.getMCPManager()?.getTools() ?? [];
+  return tools.map((t) => ({
+    name: t.name,
+    originalName: t.originalName,
+  }));
+}
+
+ipcMain.handle('workflows.previewCapture', async (_event, sessionId: string) => {
+  if (!workflowService || !sessionManager) {
+    throw new Error('Workflow service not initialized');
+  }
+  const id = typeof sessionId === 'string' ? sessionId.trim() : '';
+  if (!id) throw new Error('Session id is required.');
+  const session = sessionManager.getSession(id);
+  if (!session) throw new Error('Session not found.');
+  const messages = sessionManager.getMessages(id);
+  try {
+    return await workflowService.previewCaptureFromSession({
+      messages,
+      sessionTitle: session.title,
+      incognito: session.incognito,
+      toolCatalog: workflowCaptureToolCatalogFromSessionManager(),
+    });
+  } catch (error) {
+    const { SessionCaptureError } = await import('../shared/workflow-session-capture');
+    if (error instanceof SessionCaptureError) throw error;
+    throw error;
+  }
+});
+ipcMain.handle('workflows.captureFromSession', async (_event, sessionId: string) => {
+  if (!workflowService || !sessionManager) {
+    throw new Error('Workflow service not initialized');
+  }
+  const id = typeof sessionId === 'string' ? sessionId.trim() : '';
+  if (!id) throw new Error('Session id is required.');
+  const session = sessionManager.getSession(id);
+  if (!session) throw new Error('Session not found.');
+  const messages = sessionManager.getMessages(id);
+  const divisionValidated = await validateSessionDivisionAgainstAllocations(
+    session,
+    initDatabase()
+  );
+  if (divisionValidated.demoted) {
+    emitSessionDivisionDemotionNotice(sendToRenderer, divisionValidated.reason);
+  }
+  try {
+    return await workflowService.captureFromSession({
+      messages,
+      sessionTitle: session.title,
+      incognito: session.incognito,
+      binding: divisionValidated.fields,
+      toolCatalog: workflowCaptureToolCatalogFromSessionManager(),
+    });
+  } catch (error) {
+    const { SessionCaptureError } = await import('../shared/workflow-session-capture');
+    if (error instanceof SessionCaptureError) throw error;
+    throw error;
+  }
 });
 ipcMain.handle('workflows.get', (_event, id: string) => {
   if (!workflowService) throw new Error('Workflow service not initialized');
@@ -7836,18 +8215,7 @@ ipcMain.handle(
     if (!workflowService) throw new Error('Workflow service not initialized');
     const existing = workflowService.get(id);
     if (!existing) return null;
-    const mergedBinding = {
-      division: updates.division ?? existing.division,
-      hubProjectId: updates.hubProjectId ?? existing.hubProjectId,
-      hubProjectName: updates.hubProjectName ?? existing.hubProjectName,
-      launchpadProjectId: updates.launchpadProjectId ?? existing.launchpadProjectId,
-      launchpadProjectName: updates.launchpadProjectName ?? existing.launchpadProjectName,
-      folderId: updates.folderId ?? existing.folderId,
-      folderName: updates.folderName ?? existing.folderName,
-      canonicalKey: updates.canonicalKey ?? existing.canonicalKey,
-      clientName: updates.clientName ?? existing.clientName,
-      clientProjectIds: updates.clientProjectIds ?? existing.clientProjectIds,
-    };
+    const mergedBinding = mergeWorkflowBindingUpdate(existing, updates);
     const divisionValidated = await validateSessionDivisionAgainstAllocations(
       mergedBinding,
       initDatabase()
@@ -7856,7 +8224,7 @@ ipcMain.handle(
       emitSessionDivisionDemotionNotice(sendToRenderer, divisionValidated.reason);
     }
     const binding = divisionValidated.fields;
-    return workflowService.update(id, {
+    const updated = await workflowService.update(id, {
       ...updates,
       division: binding.division,
       hubProjectId: binding.hubProjectId,
@@ -7869,6 +8237,11 @@ ipcMain.handle(
       clientName: binding.clientName,
       clientProjectIds: binding.clientProjectIds,
     });
+    if (updates.status === 'disabled' && checkpointService && updated) {
+      const active = checkpointService.findActiveForSource(id, 'workflow');
+      if (active) cancelWorkflowRunFully(active.id);
+    }
+    return updated;
   }
 );
 ipcMain.handle('workflows.delete', async (_event, id: string) => {
@@ -7883,10 +8256,13 @@ ipcMain.handle(
     return result.workflow;
   }
 );
-ipcMain.handle('workflows.run', async (_event, id: string) => {
-  if (!workflowService) throw new Error('Workflow service not initialized');
-  return workflowService.run(id);
-});
+ipcMain.handle(
+  'workflows.run',
+  async (_event, id: string, options?: { confirmDraft?: boolean }) => {
+    if (!workflowService) throw new Error('Workflow service not initialized');
+    return workflowService.run(id, options);
+  }
+);
 ipcMain.handle('workflows.listRuns', (_event, workflowId: string, limit?: number) => {
   if (!workflowService) throw new Error('Workflow service not initialized');
   return workflowService.listRuns(workflowId, limit);
@@ -7900,6 +8276,13 @@ ipcMain.handle('workflows.getRun', (_event, runId: string) => {
   return workflowService.getRun(runId);
 });
 ipcMain.handle(
+  'workflows.retryFromStep',
+  async (_event, payload: { runId: string; nodeId: string }) => {
+    if (!workflowService) throw new Error('Workflow service not initialized');
+    return workflowService.retryRunFromStep(payload.runId, payload.nodeId);
+  }
+);
+ipcMain.handle(
   'workflows.submitInput',
   (_event, payload: { runId: string; nodeId: string; answers: Record<string, string> }) => {
     const runId = typeof payload?.runId === 'string' ? payload.runId.trim() : '';
@@ -7912,9 +8295,18 @@ ipcMain.handle(
         ? Object.fromEntries(Object.entries(payload.answers).map(([k, v]) => [k, String(v ?? '')]))
         : {};
     const key = `${runId}:${nodeId}`;
+    if (checkpointService && isWorkflowInputAlreadyResolved(checkpointService, runId, nodeId)) {
+      return { success: true, alreadyResolved: true };
+    }
+    if (checkpointService) {
+      markWorkflowWaitResolved(checkpointService, runId, nodeId, {
+        at: Date.now(),
+        kind: 'input',
+      });
+    }
     const pending = pendingWorkflowInputs.get(key);
     if (!pending) {
-      throw new Error('No pending input request for this workflow step');
+      return { success: true, alreadyResolved: true };
     }
     pendingWorkflowInputs.delete(key);
     pending({ kind: 'submitted', answers });
@@ -8680,8 +9072,23 @@ async function handleClientEvent(
         );
       }
 
-    case 'session.stop':
-      return sm.stopSession(event.payload.sessionId);
+    case 'session.stop': {
+      const sessionId = event.payload.sessionId;
+      let parentRunId = workflowRunIdForAgentSession(sessionId);
+      if (!parentRunId && checkpointService) {
+        const session = sm.getSession(sessionId);
+        if (session && isWorkflowAgentExecutionContext({ title: session.title, prompt: '' })) {
+          parentRunId =
+            checkpointService.findActiveForSession(sessionId)?.id ??
+            checkpointService.findActiveWorkflowRunForAgentSession(sessionId)?.id;
+        }
+      }
+      if (parentRunId) {
+        cancelWorkflowRunFully(parentRunId);
+        return;
+      }
+      return sm.stopSession(sessionId);
+    }
 
     case 'session.dequeue':
       return sm.removeQueuedPrompt(event.payload.sessionId, event.payload.queueIndex);
@@ -8751,11 +9158,15 @@ async function handleClientEvent(
       });
 
     case 'permission.response': {
-      const pending = pendingWorkflowApprovals.get(event.payload.toolUseId);
-      if (pending) {
-        pendingWorkflowApprovals.delete(event.payload.toolUseId);
-        const decision = event.payload.result === 'deny' ? 'deny' : ('allow' as const);
-        pending(decision);
+      const toolUseId = event.payload.toolUseId || '';
+      const gateDecision = getWorkflowPermissionGate().respond(toolUseId, event.payload.result);
+      if (gateDecision !== null) {
+        const colon = toolUseId.indexOf(':');
+        const wfRunId = colon > 0 ? toolUseId.slice(0, colon) : '';
+        if (wfRunId && isWorkflowRunCancelled(wfRunId)) {
+          return { success: true, ignored: true };
+        }
+        recordWorkflowApprovalResolution(toolUseId, gateDecision);
         return { success: true };
       }
       if (configStore.getAll().multiWindowChat) {
@@ -8781,8 +9192,11 @@ async function handleClientEvent(
       return accepted;
     }
 
-    case 'permission.hold':
-      return sm.holdPermission(event.payload.toolUseId);
+    case 'permission.hold': {
+      const heldWorkflow = getWorkflowPermissionGate().hold(event.payload.toolUseId);
+      const heldSession = sm.holdPermission(event.payload.toolUseId);
+      return heldWorkflow || heldSession;
+    }
 
     case 'question.response': {
       if (configStore.getAll().multiWindowChat) {

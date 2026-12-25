@@ -13,6 +13,7 @@ import {
   YORK_LLM_DISPLAY_NAME,
   YORK_LLM_PROVIDER,
 } from '../../../shared/york-llm-config';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { TooltipButton } from '../ui/Tooltip';
 
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
@@ -83,17 +84,6 @@ export function ScheduleModelSelector({
     return () => window.removeEventListener('york:models-catalog-refreshed', handleCatalogRefresh);
   }, [loadModels]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
-  }, [isOpen]);
-
   const groupedModels = useMemo(() => {
     const groups: Record<BackendCloudProvider, BackendModelInfo[]> = {
       anthropic: [],
@@ -159,35 +149,42 @@ export function ScheduleModelSelector({
     <div className="space-y-1.5">
       <div className="text-xs text-text-muted">{t('schedule.model')}</div>
       <div ref={rootRef} className="relative">
-        <TooltipButton
-          type="button"
-          onClick={() => {
-            if (!disabled && !isLoading) setIsOpen((open) => !open);
+        <DropdownMenu
+          open={isOpen}
+          onOpenChange={(open) => {
+            if (disabled || isLoading) return;
+            setIsOpen(open);
           }}
-          disabled={disabled || isLoading}
-          aria-haspopup="listbox"
-          aria-expanded={isOpen}
-          className={`inline-flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left text-sm transition-colors ${
-            isOpen
-              ? 'border-accent text-text-primary'
-              : 'text-text-secondary hover:text-text-primary'
-          } disabled:cursor-not-allowed disabled:opacity-50`}
-          tooltip={t('schedule.modelHint')}
         >
-          <span className="inline-flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-medium tracking-[-0.01em]">{displayName}</span>
-          </span>
-          <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 text-text-muted transition-transform ${
-              isOpen ? 'rotate-180' : ''
-            }`}
+          <DropdownMenuTrigger
+            disabled={disabled || isLoading}
+            render={
+              <TooltipButton
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={isOpen}
+                className={`inline-flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left text-sm transition-colors ${
+                  isOpen
+                    ? 'border-accent text-text-primary'
+                    : 'text-text-secondary hover:text-text-primary'
+                } disabled:cursor-not-allowed disabled:opacity-50`}
+                tooltip={t('schedule.modelHint')}
+              >
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <span className="truncate font-medium tracking-[-0.01em]">{displayName}</span>
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 text-text-muted transition-transform ${
+                    isOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </TooltipButton>
+            }
           />
-        </TooltipButton>
-
-        {isOpen && (
-          <div
-            role="listbox"
-            className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-[min(28rem,50vh)] overflow-y-auto rounded-xl border border-border-subtle bg-background py-1.5 shadow-elevated"
+          <DropdownMenuContent
+            align="start"
+            sideOffset={6}
+            className="max-h-[min(28rem,50vh)] w-(--anchor-width) overflow-y-auto rounded-xl border-border-subtle bg-background py-1.5 shadow-elevated"
           >
             {yorkLlmModels.length > 0 && (
               <div className="px-1.5 py-1">
@@ -275,8 +272,8 @@ export function ScheduleModelSelector({
                   {t('schedule.modelEmpty')}
                 </div>
               )}
-          </div>
-        )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       <div className="text-xs text-text-muted">{t('schedule.modelHint')}</div>
     </div>

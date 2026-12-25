@@ -26,6 +26,7 @@ import {
   useYorkLlmModels,
   yorkLlmDisplayName,
 } from '../../hooks/useYorkLlmModels';
+import { AppSelect } from '../ui/AppSelect';
 import { TooltipButton } from '../ui/Tooltip';
 
 const fieldClass = 'w-full px-3 py-2 rounded-lg bg-background border border-border text-sm';
@@ -145,25 +146,22 @@ function ChildModelSelect({
   onChange: (value: string) => void;
 }) {
   const known = groups.some((group) => group.options.some((option) => option.value === value));
+  const extraUnknown = value && !known ? [{ value, label: labelFor(value) }] : [];
   return (
-    <select
+    <AppSelect
       aria-label={label}
       className={fieldClass}
       value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value="">{defaultLabel}</option>
-      {value && !known && <option value={value}>{labelFor(value)}</option>}
-      {groups.map((group) => (
-        <optgroup key={group.label} label={group.label}>
-          {group.options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
+      onValueChange={onChange}
+      options={[{ value: '', label: defaultLabel }, ...extraUnknown]}
+      groups={groups.map((group) => ({
+        label: group.label,
+        options: group.options.map((option) => ({
+          value: option.value,
+          label: option.label,
+        })),
+      }))}
+    />
   );
 }
 
@@ -266,37 +264,35 @@ export function SettingsSubagents() {
         </label>
         <label className="space-y-1 text-sm md:col-span-2">
           <span>{t('subagentSettings.defaultRole')}</span>
-          <select
+          <AppSelect
             aria-label={t('subagentSettings.defaultRole')}
             className={fieldClass}
             value={draft.defaultAgent}
-            onChange={(event) => setDraft({ ...draft, defaultAgent: event.target.value })}
-          >
-            <option value="">{t('subagentSettings.generalRole')}</option>
-            {draft.presets.map((entry, index) => (
-              <option key={index} value={entry.name}>
-                {entry.name}
-              </option>
-            ))}
-          </select>
+            onValueChange={(defaultAgent) => setDraft({ ...draft, defaultAgent })}
+            options={[
+              { value: '', label: t('subagentSettings.generalRole') },
+              ...draft.presets.map((entry) => ({
+                value: entry.name,
+                label: entry.name,
+              })),
+            ]}
+          />
         </label>
       </div>
       <div className="border-t border-border pt-4 space-y-3">
         <div className="flex items-center gap-2">
           <label className="flex-1 text-sm space-y-1">
             <span>{t('subagentSettings.roles')}</span>
-            <select
+            <AppSelect
               aria-label={t('subagentSettings.roles')}
               className={fieldClass}
-              value={selected}
-              onChange={(event) => setSelected(Number(event.target.value))}
-            >
-              {draft.presets.map((entry, index) => (
-                <option key={index} value={index}>
-                  {entry.name}
-                </option>
-              ))}
-            </select>
+              value={String(selected)}
+              onValueChange={(value) => setSelected(Number(value))}
+              options={draft.presets.map((entry, index) => ({
+                value: String(index),
+                label: entry.name,
+              }))}
+            />
           </label>
           <TooltipButton
             type="button"

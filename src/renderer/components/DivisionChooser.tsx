@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Briefcase, Building2, Layers, Loader2, RefreshCw, Search, Users } from 'lucide-react';
+import {
+  Briefcase,
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  Loader2,
+  RefreshCw,
+  Search,
+  Users,
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../store';
 import type {
   ClientProjectGroup,
@@ -169,16 +180,13 @@ export function DivisionChooser() {
     return (
       <div className="mx-auto flex w-full max-w-lg min-h-0 flex-1 flex-col">
         <div className="relative mb-4 flex shrink-0 items-center justify-center">
-          <button
-            type="button"
-            className="absolute left-0 text-sm text-text-muted hover:text-text-primary"
+          <WorkspacePickerBackButton
+            className="absolute left-0"
             onClick={() => {
               setClientQuery('');
               setPickingClient(false);
             }}
-          >
-            ← Back
-          </button>
+          />
           <h2 className="text-sm font-medium text-text-primary">Choose a client</h2>
           <CatalogRefreshButton
             label="Refresh clients"
@@ -254,16 +262,13 @@ export function DivisionChooser() {
     return (
       <div className="mx-auto flex w-full max-w-lg min-h-0 flex-1 flex-col">
         <div className="relative mb-4 flex shrink-0 items-center justify-center">
-          <button
-            type="button"
-            className="absolute left-0 text-sm text-text-muted hover:text-text-primary"
+          <WorkspacePickerBackButton
+            className="absolute left-0"
             onClick={() => {
               setProjectQuery('');
               setPickingProject(false);
             }}
-          >
-            ← Back
-          </button>
+          />
           <h2 className="text-sm font-medium text-text-primary">Choose a project</h2>
           <CatalogRefreshButton
             label="Refresh projects"
@@ -384,16 +389,40 @@ export function DivisionChooser() {
           icon={Users}
           title="Client"
           description="All delivery projects for one client — York-managed models"
+          showDrillIn
           onClick={() => setPickingClient(true)}
         />
         <ChooserCard
           icon={Briefcase}
           title="Project"
           description="Single Hub/LaunchPad project — York-managed models"
+          showDrillIn
           onClick={() => setPickingProject(true)}
         />
       </div>
     </div>
+  );
+}
+
+function WorkspacePickerBackButton({
+  onClick,
+  className = '',
+}: {
+  onClick: () => void;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <TooltipButton
+      type="button"
+      onClick={onClick}
+      tooltip={t('nav.back')}
+      tooltipSide="top"
+      aria-label={t('nav.back')}
+      className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-text-muted hover:bg-bg-tertiary hover:text-text-primary ${className}`}
+    >
+      <ChevronLeft className="h-4 w-4" />
+    </TooltipButton>
   );
 }
 
@@ -426,19 +455,24 @@ function ChooserCard({
   icon: Icon,
   title,
   description,
+  showDrillIn = false,
   onClick,
 }: {
   icon: typeof Layers;
   title: string;
   description: string;
+  showDrillIn?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex flex-col items-start gap-3 rounded-xl border border-border-subtle bg-bg-secondary p-4 text-left transition-colors hover:border-accent/40 hover:bg-bg-tertiary"
+      className="relative flex flex-col items-start gap-3 rounded-xl border border-border-subtle bg-bg-secondary p-4 text-left transition-colors hover:border-accent/40 hover:bg-bg-tertiary"
     >
+      {showDrillIn ? (
+        <ChevronRight className="absolute right-3 top-4 h-4 w-4 text-text-muted" aria-hidden />
+      ) : null}
       <Icon className="h-5 w-5 text-text-muted" />
       <div>
         <div className="font-semibold text-text-primary">{title}</div>

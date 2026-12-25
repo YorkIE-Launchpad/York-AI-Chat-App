@@ -16,6 +16,7 @@ import {
   startMeetingCapture,
   stopMeetingCapture,
 } from '../../meetings/meeting-audio-controller';
+import { AppSelect } from '../ui/AppSelect';
 import { SettingsContentSection } from './shared';
 import { TooltipButton } from '../ui/Tooltip';
 
@@ -551,22 +552,23 @@ export function SettingsMeetings() {
         )}
         <label className="block text-sm text-text-secondary">
           {t('meetings.realtimeTranscriptionDelay')}
-          <select
-            value={runtimeDraft.realtimeTranscriptionDelay}
-            onChange={(e) =>
-              setRuntimeDraft((prev) => ({
-                ...prev,
-                realtimeTranscriptionDelay: e.target.value as RealtimeTranscriptionDelay,
-              }))
-            }
-            className="mt-1 w-full rounded-md border border-border-muted bg-background px-2 py-2 text-sm text-text-primary"
-          >
-            <option value="minimal">minimal</option>
-            <option value="low">low</option>
-            <option value="medium">medium</option>
-            <option value="high">high</option>
-            <option value="xhigh">xhigh</option>
-          </select>
+          <div className="mt-1">
+            <AppSelect
+              className="w-full"
+              value={runtimeDraft.realtimeTranscriptionDelay}
+              onValueChange={(realtimeTranscriptionDelay) =>
+                setRuntimeDraft((prev) => ({
+                  ...prev,
+                  realtimeTranscriptionDelay:
+                    realtimeTranscriptionDelay as RealtimeTranscriptionDelay,
+                }))
+              }
+              options={(['minimal', 'low', 'medium', 'high', 'xhigh'] as const).map((level) => ({
+                value: level,
+                label: level,
+              }))}
+            />
+          </div>
         </label>
         <button
           type="button"

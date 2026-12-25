@@ -210,4 +210,27 @@ describe('workflow-schedule-bridge', () => {
     expect(manager.get(orphan.id)).toBeNull();
     expect(manager.get(normal.id)).not.toBeNull();
   });
+
+  it('upsertCronSchedule uses weekly config for partial weekdays', async () => {
+    const manager = createFakeManager();
+    const bridge = createWorkflowScheduleBridge(
+      () => manager,
+      () => '/tmp'
+    );
+    const taskId = await bridge.upsertCronSchedule({
+      workflowId: 'wf-cron',
+      workflowName: 'Weekly digest',
+      times: ['09:30'],
+      weekdays: [1, 3, 5],
+      existingTaskId: null,
+    });
+    const task = manager.get(taskId);
+    expect(task).not.toBeNull();
+    expect(task!.scheduleConfig?.kind).toBe('weekly');
+    if (task!.scheduleConfig?.kind === 'weekly') {
+      expect(task!.scheduleConfig.weekdays).toEqual([1, 3, 5]);
+      expect(task!.scheduleConfig.times).toEqual(['09:30']);
+    }
+    expect(task!.nextRunAt).toBeGreaterThan(Date.now() - 5000);
+  });
 });

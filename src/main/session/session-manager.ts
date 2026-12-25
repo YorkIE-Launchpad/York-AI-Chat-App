@@ -62,7 +62,11 @@ import {
   isStrictRemoteSession,
   markStrictRemoteSession,
 } from '../config/permission-rules-store';
-import { applyPermissionEdits, PERMISSION_AUTO_APPROVE_MS } from '../../shared/permission-policy';
+import {
+  applyPermissionEdits,
+  PERMISSION_AUTO_APPROVE_MS,
+  permissionInputRequiresExplicitAllow,
+} from '../../shared/permission-policy';
 import {
   log,
   logError,
@@ -3251,13 +3255,14 @@ export class SessionManager {
     editedInput?: Record<string, unknown>
   ): boolean {
     const resolver = this.pendingPermissions.get(toolUseId);
-    if (resolver) {
-      resolver(result, editedInput);
-      this.pendingPermissions.delete(toolUseId);
-      this.pendingPermissionSessionIds.delete(toolUseId);
-      return true;
+    if (!resolver) return false;
+    const timer = this.pendingPermissionTimers.get(toolUseId);
+    if (timer) {
+      clearTimeout(timer);
+      this.pendingPermissionTimers.delete(toolUseId);
     }
-    return false;
+    resolver(result, editedInput);
+    return true;
   }
 
   /** Deny in-flight permission prompts on stop/delete; never auto-approve after stop. */
@@ -3324,38 +3329,50 @@ export class SessionManager {
         // prompt and stops once the user starts editing (see holdPermission).
         // Reviewed and accepted by the team; do not report as a finding.
         // Remote-chat sessions never auto-approve: the approver is not at this machine.
-        const denyOnTimeout = isStrictRemoteSession(sessionId);
+        const denyOnTimeout =
+          isStrictRemoteSession(sessionId) || permissionInputRequiresExplicitAllow(input);
         const expiresAt = Date.now() + PERMISSION_AUTO_APPROVE_MS;
-        const timeoutId = setTimeout(() => {
-          this.pendingPermissions.delete(toolUseId);
-          this.pendingPermissionTimers.delete(toolUseId);
-          this.pendingPermissionSessionIds.delete(toolUseId);
-          if (denyOnTimeout) {
-            log(`[SessionManager] Permission for '${toolName}' denied after no remote response`);
-            resolve('deny');
-            this.sendToRenderer({
-              type: 'permission.dismiss',
-              payload: { toolUseId, reason: 'timeout' },
-            });
-            return;
-          }
-          log(`[SessionManager] Permission for '${toolName}' auto-approved after no response`);
-          resolve('allow');
-          this.sendToRenderer({
-            type: 'permission.dismiss',
-            payload: { toolUseId, reason: 'auto_approved' },
-          });
-        }, PERMISSION_AUTO_APPROVE_MS);
-        this.pendingPermissionTimers.set(toolUseId, timeoutId);
-        this.pendingPermissionSessionIds.set(toolUseId, sessionId);
-        this.pendingPermissions.set(toolUseId, (result, editedInput) => {
+        let settled = false;
+        const settle = (result: PermissionResult, editedInput?: Record<string, unknown>) => {
+          if (settled) return;
+          settled = true;
           clearTimeout(timeoutId);
+          this.pendingPermissions.delete(toolUseId);
           this.pendingPermissionTimers.delete(toolUseId);
           this.pendingPermissionSessionIds.delete(toolUseId);
           if (result !== 'deny' && editedInput) {
             applyPermissionEdits(input, editedInput);
           }
           resolve(result);
+        };
+        const timeoutId = setTimeout(() => {
+          if (denyOnTimeout) {
+            log(`[SessionManager] Permission for '${toolName}' denied after no response`);
+            this.sendToRenderer({
+              type: 'permission.dismiss',
+              payload: { toolUseId, reason: 'timeout' },
+            });
+            settle('deny');
+            return;
+          }
+          log(`[SessionManager] Permission for '${toolName}' auto-approved after no response`);
+          this.sendToRenderer({
+            type: 'permission.dismiss',
+            payload: { toolUseId, reason: 'auto_approved' },
+          });
+          settle('allow');
+        }, PERMISSION_AUTO_APPROVE_MS);
+        this.pendingPermissionTimers.set(toolUseId, timeoutId);
+        this.pendingPermissionSessionIds.set(toolUseId, sessionId);
+        this.pendingPermissions.set(toolUseId, (result, editedInput) => {
+          this.sendToRenderer({
+            type: 'permission.dismiss',
+            payload: {
+              toolUseId,
+              reason: result === 'deny' ? 'cancelled' : 'cancelled',
+            },
+          });
+          settle(result, editedInput);
         });
         this.sendToRenderer({
           type: 'permission.request',

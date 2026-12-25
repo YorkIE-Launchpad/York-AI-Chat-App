@@ -60,26 +60,23 @@ export function MatterOpportunityList({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {GROUPS.map((group) => {
         const items = opportunities.filter((o) => o.kind === group.kind);
         if (!items.length) return null;
         return (
           <div key={group.kind}>
-            <p className="px-1 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-muted">
+            <p className="mb-1.5 mt-4 text-[11px] font-bold uppercase tracking-[0.05em] text-text-muted first:mt-1">
               {t(group.labelKey)} <span className="opacity-70">{items.length}</span>
             </p>
-            <div className="space-y-2">
+            <div className="space-y-0.5">
               {items.map((opp) => (
                 <button
                   key={opp.id}
                   type="button"
                   onClick={() => onSelect(opp.id)}
-                  className={`w-full text-left rounded-xl border px-3 py-2.5 transition-colors ${
-                    selectedId === opp.id
-                      ? 'border-accent/50 bg-accent/10'
-                      : 'border-border-subtle bg-surface/60 hover:bg-surface-hover'
-                  }`}
+                  data-selected={selectedId === opp.id ? 'true' : undefined}
+                  className="block w-full rounded-lg px-2 py-2.5 text-left outline-none hover:bg-surface focus:outline-none focus-visible:outline-none data-[selected=true]:bg-surface data-[selected=true]:shadow-[inset_0_0_0_1px_var(--color-border-subtle)]"
                 >
                   <div className="flex items-start gap-2">
                     <OpportunityKindIcon

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600;8..60,700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600;8..60,700&display=optional');
 
 @tailwind base;
 @tailwind components;
@@ -34,6 +34,26 @@
     --color-warning: #e8b13c;
     --color-error: #f26d5b;
     --color-info: #6fb3d2;
+    --background: var(--color-background);
+    --foreground: var(--color-text-primary);
+    --card: var(--color-surface);
+    --card-foreground: var(--color-text-primary);
+    --popover: var(--color-surface-raised);
+    --popover-foreground: var(--color-text-primary);
+    --primary: var(--color-accent);
+    --primary-foreground: #ffffff;
+    --secondary: var(--color-surface-hover);
+    --secondary-foreground: var(--color-text-primary);
+    --muted: var(--color-surface-muted);
+    --muted-foreground: var(--color-text-muted);
+    --accent: var(--color-surface-active);
+    --accent-foreground: var(--color-text-primary);
+    --destructive: var(--color-error);
+    --destructive-foreground: #ffffff;
+    --border: var(--color-border);
+    --input: var(--color-border-muted);
+    --ring: var(--color-accent);
+    --radius: 0.625rem;
   }
 
   /* Light theme override — York IE clean surfaces + teal */
@@ -64,10 +84,38 @@
     --color-warning: #b7791f;
     --color-error: #d64b38;
     --color-info: #2f7fa6;
+    --background: var(--color-background);
+    --foreground: var(--color-text-primary);
+    --card: var(--color-surface);
+    --card-foreground: var(--color-text-primary);
+    --popover: var(--color-surface-raised);
+    --popover-foreground: var(--color-text-primary);
+    --primary: var(--color-accent);
+    --primary-foreground: #ffffff;
+    --secondary: var(--color-surface-hover);
+    --secondary-foreground: var(--color-text-primary);
+    --muted: var(--color-surface-muted);
+    --muted-foreground: var(--color-text-muted);
+    --accent: var(--color-surface-active);
+    --accent-foreground: var(--color-text-primary);
+    --destructive: var(--color-error);
+    --destructive-foreground: #ffffff;
+    --border: var(--color-border);
+    --input: var(--color-border-muted);
+    --ring: var(--color-accent);
   }
 
-  * {
-    @apply border-border;
+  /*
+   * macOS hidden title bar: web content starts at y=0 but the window’s rounded
+   * corners clip the top few pixels. Inset the custom titlebar row so search,
+   * status chips, and traffic lights stay fully visible (pairs with MAC_TRAFFIC_LIGHT_POSITION y).
+   */
+  html.electron-darwin {
+    --growthos-titlebar-inset-top: 10px;
+    --growthos-titlebar-row-height: 2.75rem;
+    --growthos-titlebar-total-height: calc(
+      var(--growthos-titlebar-inset-top) + var(--growthos-titlebar-row-height)
+    );
   }
 
   html,
@@ -142,6 +190,24 @@
     @apply font-sans text-[10.5px] font-medium leading-none text-text-muted;
   }
 
+  /* Title bar search + status chips — one height for crisp alignment on retina */
+  .titlebar-chip {
+    @apply inline-flex h-7 shrink-0 items-center leading-none antialiased;
+    @apply text-xs text-text-muted;
+  }
+
+  .growthos-titlebar {
+    box-sizing: border-box;
+    min-height: var(--growthos-titlebar-total-height, 2.75rem);
+    padding-top: var(--growthos-titlebar-inset-top, 0px);
+  }
+
+  .growthos-mac-window-header {
+    box-sizing: border-box;
+    min-height: calc(var(--growthos-titlebar-inset-top, 0px) + 3rem);
+    padding-top: var(--growthos-titlebar-inset-top, 0px);
+  }
+
   /* Small neutral pill for metadata (source, due, owner) */
   .meta-chip {
     @apply inline-flex items-center gap-1 h-5 px-1.5 rounded-md bg-surface-hover text-[11px] font-medium text-text-secondary;
@@ -153,16 +219,47 @@
   }
 
   .tab-row-item {
-    @apply relative -mb-px inline-flex items-center gap-1.5 border-b-2 border-transparent py-2 text-[13px] font-medium text-text-muted transition-colors;
+    @apply relative inline-flex items-center gap-1.5 border-b-2 border-transparent py-2 text-[13px] font-medium text-text-muted transition-colors;
     @apply hover:text-text-primary focus:outline-none focus-visible:text-text-primary;
   }
 
   .tab-row-item[aria-selected='true'] {
-    @apply border-accent text-text-primary;
+    @apply border-transparent text-text-primary;
+    box-shadow: inset 0 -2px 0 var(--color-accent);
   }
 
   .tab-row-count {
     @apply rounded-full bg-surface-active px-1.5 text-[10.5px] font-semibold leading-4 text-text-muted;
+  }
+
+  /* Today list rows — minimal surface states; no accent “rail” on hover/focus */
+  .today-list-row {
+    @apply relative -mx-2 grid cursor-pointer grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-3 rounded-lg px-2 py-2.5;
+    @apply outline-none focus:outline-none focus-visible:outline-none;
+  }
+
+  .today-list-row:focus-within {
+    outline: none;
+    box-shadow: none;
+  }
+
+  /* Row actions: neutral focus ring (not the accent “AI” halo). */
+  .today-list-row .btn:focus-visible {
+    --tw-ring-color: color-mix(in srgb, var(--color-border) 75%, transparent);
+    @apply ring-1;
+  }
+
+  .today-list-row:hover {
+    @apply bg-surface;
+  }
+
+  .today-list-row[data-selected='true'] {
+    @apply bg-surface;
+    box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+  }
+
+  .today-list-row-actions {
+    @apply flex min-w-[9.25rem] shrink-0 items-center justify-end gap-1.5;
   }
 
   /* Editable draft field (email body, Slack message, follow-up text) */
@@ -539,10 +636,7 @@
   font-weight: 800;
   pointer-events: none;
 }
-.today-radar-blip-t {
-  fill: #fff;
-  font-size: 9px;
-  font-weight: 800;
+.today-radar-blip image {
   pointer-events: none;
 }
 .today-radar-blip.is-critical .today-radar-halo {
@@ -594,10 +688,98 @@
   }
 }
 
+/* Reserve scrollbar width so focus/layout changes do not toggle overflow and shift width. */
+.scroll-stable-gutter {
+  scrollbar-gutter: stable;
+}
+
+/*
+ * macOS Electron uses overlay scrollbars; stable gutter can double-paint the scrollport
+ * (text looks vertically “ghosted”). Keep gutter stabilization on Windows/Linux only.
+ */
+html.electron-darwin .scroll-stable-gutter {
+  scrollbar-gutter: auto;
+}
+
+/* macOS Electron: reduce compositor / font smoothing artifacts on the Today column. */
+html.electron-darwin .today-board-scroll {
+  -webkit-font-smoothing: subpixel-antialiased;
+  text-rendering: auto;
+}
+
+/* Drawer open: block interaction without overflow:hidden (scrollport repaint on macOS). */
+.today-board-scroll[data-drawer-open='true'] {
+  pointer-events: none;
+}
+
+html.electron-darwin .today-list-row {
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Avoid repainting the row background on hover (compositor ghosting on list text). */
+html.electron-darwin .today-list-row:hover {
+  background-color: transparent;
+}
+
+html.electron-darwin .today-list-row[data-selected='true'] {
+  box-shadow: none;
+  background-color: var(--color-surface-active);
+}
+
+html.electron-darwin .today-radar-blip,
+html.electron-darwin .today-radar-blip circle {
+  transition: none !important;
+}
+
+html.electron-darwin .composer-shell {
+  container-type: normal;
+}
+
+html.electron-darwin .today-radar-sweep,
+html.electron-darwin .today-radar-blip.is-critical .today-radar-halo {
+  animation: none !important;
+}
+
+html.electron-darwin .today-row-flash {
+  animation: none;
+  background-color: var(--color-accent-muted);
+}
+
+html.electron-darwin .today-detail-drawer,
+html.electron-darwin .today-detail-scrim {
+  animation: none !important;
+}
+
 /* Composer toolbar — size against the chat panel, not the viewport (split preview). */
 .composer-shell {
   container-type: inline-size;
   container-name: composer;
+  transition: border-color 0.15s ease;
+}
+
+/*
+ * No box-shadow/outline on :focus-within — on macOS Electron that repaints the
+ * whole Today scroller (composer + Needs you list) and shows vertical text ghosts.
+ */
+.composer-shell:focus-within {
+  border-color: var(--color-accent);
+  outline: none;
+  box-shadow: none;
+}
+
+.composer-shell.shadow-soft:focus-within {
+  box-shadow: var(--shadow-soft);
+}
+
+.composer-input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-accent) 40%, transparent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.composer-focus-inset:focus-within {
+  border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 20%, transparent);
 }
 
 .composer-toolbar {
@@ -639,12 +821,28 @@
 }
 
 @container composer (max-width: 28rem) {
+  /* Keep toolbar flex metrics stable vs display:none (reduces wrap thrash near breakpoint). */
   .composer-budget-meter {
-    display: none;
+    visibility: hidden;
+    pointer-events: none;
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border-width: 0;
+    overflow: hidden;
   }
 
   .composer-mode-label {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   .composer-mode-dropdown > button {

@@ -21,6 +21,10 @@ import {
   formatInputAnswersSummary,
 } from '../../shared/workflow-graph-edit';
 import type { CheckpointRun } from '../../shared/orchestration';
+import type { WorkflowGraph } from '../../shared/workflows';
+import { isSideEffectingWorkflowNode } from '../../shared/workflow-run';
+import { persistWorkflowWaitToken } from './workflow-hitl';
+import { WorkflowRunAbortedError } from './workflow-tool-step';
 import { log, logWarn } from '../utils/logger';
 
 export type WorkflowUserInputResult =
@@ -63,6 +67,19 @@ export interface WorkflowExecutorApi {
     channel?: string;
   }) => Promise<void>;
   onProgress?: (event: WorkflowRunProgressEvent) => void;
+  runToolStep: (input: {
+    workflowId: string;
+    runId: string;
+    nodeId: string;
+    toolName: string;
+    args?: Record<string, unknown>;
+    stepLabel?: string;
+  }) => Promise<{
+    canonicalToolName: string;
+    args: Record<string, unknown>;
+    summary: string;
+    preview: unknown;
+  }>;
 }
 
 function truncateOutput(value: unknown, max = 4000): unknown {
@@ -91,6 +108,11 @@ function readSteps(
 ): WorkflowRunStep[] {
   const loaded = getWorkflowRunSteps(checkpoints.get(runId)?.payload || {});
   return loaded.length > 0 ? loaded : fallback;
+}
+
+function isRunCancelled(checkpoints: CheckpointService, runId: string): boolean {
+  const run = checkpoints.get(runId);
+  return !run || run.status === 'cancelled';
 }
 
 export class WorkflowExecutor {
@@ -125,31 +147,42 @@ export class WorkflowExecutor {
 
   async startWorkflow(
     workflow: WorkflowDefinition,
-    options?: { resumeRunId?: string; fromStepId?: string }
+    options?: {
+      resumeRunId?: string;
+      fromStepId?: string;
+      prestartedRunId?: string;
+      executionGraph?: WorkflowGraph;
+    }
   ): Promise<{ runId: string; status: string }> {
-    let steps = buildInitialRunSteps(workflow.graph);
+    const executionGraph = options?.executionGraph ?? workflow.graph;
+    let steps = buildInitialRunSteps(executionGraph);
 
-    const run =
-      options?.resumeRunId != null
-        ? (() => {
-            const existing = this.checkpoints.get(options.resumeRunId!);
-            if (existing) {
-              const prior = getWorkflowRunSteps(existing.payload);
-              if (prior.length > 0) steps = prior;
-            }
-            return this.checkpoints.resume(options.resumeRunId!);
-          })()
-        : this.checkpoints.startRun({
-            kind: 'workflow',
-            stepId: 'trigger',
-            sourceId: workflow.id,
-            title: workflow.name,
-            payload: {
-              workflowId: workflow.id,
-              nodeResults: {},
-              steps,
-            },
-          });
+    let run: CheckpointRun | null = null;
+    if (options?.prestartedRunId) {
+      run = this.checkpoints.get(options.prestartedRunId);
+      if (!run) throw new Error('Prestarted workflow run not found');
+      const prior = getWorkflowRunSteps(run.payload);
+      if (prior.length > 0) steps = prior;
+    } else if (options?.resumeRunId != null) {
+      const existing = this.checkpoints.get(options.resumeRunId);
+      if (existing) {
+        const prior = getWorkflowRunSteps(existing.payload);
+        if (prior.length > 0) steps = prior;
+      }
+      run = this.checkpoints.resume(options.resumeRunId);
+    } else {
+      run = this.checkpoints.startRun({
+        kind: 'workflow',
+        stepId: 'trigger',
+        sourceId: workflow.id,
+        title: workflow.name,
+        payload: {
+          workflowId: workflow.id,
+          nodeResults: {},
+          steps,
+        },
+      });
+    }
 
     if (!run) {
       throw new Error('Failed to start workflow run');
@@ -161,7 +194,7 @@ export class WorkflowExecutor {
       this.emitProgress(run);
     }
 
-    const order = topologicalOrder(workflow.graph);
+    const order = topologicalOrder(executionGraph);
     let startIndex = 0;
     if (options?.fromStepId) {
       const idx = order.findIndex((id) => id === options.fromStepId);
@@ -170,12 +203,12 @@ export class WorkflowExecutor {
 
     for (let i = startIndex; i < order.length; i += 1) {
       const nodeId = order[i];
-      const node = workflow.graph.nodes.find((n) => n.id === nodeId);
+      const node = executionGraph.nodes.find((n) => n.id === nodeId);
       if (!node) continue;
 
       steps = readSteps(this.checkpoints, run.id, steps);
       if (steps.length === 0) {
-        steps = buildInitialRunSteps(workflow.graph);
+        steps = buildInitialRunSteps(executionGraph);
       }
 
       const existingStep = steps.find((s) => s.nodeId === nodeId);
@@ -186,6 +219,21 @@ export class WorkflowExecutor {
         nodeId !== options.fromStepId
       ) {
         continue;
+      }
+
+      if (existingStep?.status === 'running' && isSideEffectingWorkflowNode(node)) {
+        const message =
+          'This step was interrupted during an agent or tool action and cannot be retried automatically.';
+        steps = updateStep(steps, node.id, {
+          status: 'failed',
+          summary: message,
+          error: message,
+          finishedAt: Date.now(),
+        });
+        this.persistSteps(run.id, node.id, steps, { lastNode: node.id });
+        const failed = this.checkpoints.fail(run.id, message);
+        this.emitProgress(failed);
+        return { runId: run.id, status: 'failed' };
       }
 
       if (node.type === 'trigger') {
@@ -202,11 +250,7 @@ export class WorkflowExecutor {
       const isApproval = node.type === 'approval';
       const isInput = node.type === 'input';
       steps = updateStep(steps, node.id, {
-        status: isApproval
-          ? 'awaiting_approval'
-          : isInput
-            ? 'awaiting_input'
-            : 'running',
+        status: isApproval ? 'awaiting_approval' : isInput ? 'awaiting_input' : 'running',
         startedAt: existingStep?.startedAt ?? now,
         summary: isApproval
           ? node.message || 'Waiting for approval'
@@ -215,6 +259,10 @@ export class WorkflowExecutor {
             : `Running ${node.label || node.type}…`,
       });
       this.persistSteps(run.id, node.id, steps, { lastNode: node.id });
+      if (isRunCancelled(this.checkpoints, run.id)) {
+        this.checkpoints.cancel(run.id);
+        return { runId: run.id, status: 'cancelled' };
+      }
 
       try {
         const result = await this.executeNode(workflow, run.id, node);
@@ -227,10 +275,8 @@ export class WorkflowExecutor {
               : node.type === 'input'
                 ? node.prompt || 'Waiting for your input'
                 : 'Waiting for your approval';
-          const pauseStatus =
-            node.type === 'input' ? 'paused_for_input' : 'paused_for_approval';
-          const stepStatus =
-            node.type === 'input' ? 'awaiting_input' : 'awaiting_approval';
+          const pauseStatus = node.type === 'input' ? 'paused_for_input' : 'paused_for_approval';
+          const stepStatus = node.type === 'input' ? 'awaiting_input' : 'awaiting_approval';
           steps = updateStep(steps, node.id, {
             status: stepStatus,
             summary: msg,
@@ -301,6 +347,10 @@ export class WorkflowExecutor {
           [`node_${node.id}`]: 'ok',
         });
       } catch (error) {
+        if (error instanceof WorkflowRunAbortedError) {
+          this.checkpoints.cancel(run.id);
+          return { runId: run.id, status: 'cancelled' };
+        }
         const message = error instanceof Error ? error.message : String(error);
         steps = readSteps(this.checkpoints, run.id, steps);
         steps = updateStep(steps, node.id, {
@@ -316,13 +366,7 @@ export class WorkflowExecutor {
       }
     }
 
-    const completed = this.persistSteps(
-      run.id,
-      'done',
-      steps,
-      { finished: true },
-      'completed'
-    );
+    const completed = this.persistSteps(run.id, 'done', steps, { finished: true }, 'completed');
     this.emitProgress(completed);
     log(`[Workflow] Completed ${workflow.name} run ${run.id}`);
     return { runId: run.id, status: 'completed' };
@@ -372,28 +416,26 @@ export class WorkflowExecutor {
     }
 
     if (node.type === 'tool') {
-      const stepsBefore = getWorkflowRunSteps(this.checkpoints.get(runId)?.payload || {});
-      const priors = extractPriorAgentResults(stepsBefore);
-      const base = `Execute tool ${node.toolName} with args ${JSON.stringify(node.args || {})}. Report outcome briefly.`;
-      const result = await this.api.runAgentStep({
+      const result = await this.api.runToolStep({
         workflowId: workflow.id,
         runId,
         nodeId: node.id,
-        prompt: composeAgentStepPrompt(base, priors),
+        toolName: node.toolName,
+        args: node.args,
         stepLabel: node.label || node.toolName,
       });
       const steps = getWorkflowRunSteps(this.checkpoints.get(runId)?.payload || {});
+      const shortSummary = result.summary.slice(0, 280);
       const next = updateStep(steps, node.id, {
+        summary: shortSummary || `Tool ${result.canonicalToolName} finished`,
         output: truncateOutput({
-          toolName: node.toolName,
-          args: node.args,
-          sessionId: result.sessionId ?? null,
-          summary: result.summary ?? null,
+          toolName: result.canonicalToolName,
+          args: result.args,
+          summary: result.summary,
+          resultPreview: result.preview,
         }),
       });
-      this.persistSteps(runId, node.id, next, {
-        sessionId: result.sessionId ?? null,
-      });
+      this.persistSteps(runId, node.id, next);
       return 'ok';
     }
 
@@ -403,11 +445,12 @@ export class WorkflowExecutor {
         status: 'awaiting_approval',
         summary: node.message || 'Waiting for your approval',
       });
-      this.persistSteps(
+      persistWorkflowWaitToken(
+        this.checkpoints,
         runId,
         node.id,
-        next,
-        { approvalMessage: node.message },
+        { kind: 'approval', nodeId: node.id, createdAt: Date.now() },
+        { approvalMessage: node.message, steps: next },
         'paused_for_approval'
       );
       const decision = await this.api.requestApproval({
@@ -416,6 +459,9 @@ export class WorkflowExecutor {
         nodeId: node.id,
         message: node.message || node.label || 'Approve workflow step?',
       });
+      if (isRunCancelled(this.checkpoints, runId)) {
+        return 'denied';
+      }
       if (decision !== 'allow') {
         return 'denied';
       }
@@ -429,15 +475,17 @@ export class WorkflowExecutor {
         status: 'awaiting_input',
         summary: node.prompt || 'Waiting for your input',
       });
-      this.persistSteps(
+      persistWorkflowWaitToken(
+        this.checkpoints,
         runId,
         node.id,
-        next,
+        { kind: 'input', nodeId: node.id, createdAt: Date.now() },
         {
           inputPrompt: node.prompt,
           inputFields: node.fields,
           inputNodeId: node.id,
           inputLabel: node.label,
+          steps: next,
         },
         'paused_for_input'
       );
@@ -449,6 +497,9 @@ export class WorkflowExecutor {
         fields: node.fields,
         label: node.label,
       });
+      if (isRunCancelled(this.checkpoints, runId)) {
+        return 'cancelled';
+      }
       if (response.kind !== 'submitted') {
         return 'cancelled';
       }

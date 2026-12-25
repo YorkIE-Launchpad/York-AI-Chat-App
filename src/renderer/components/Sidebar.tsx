@@ -48,6 +48,7 @@ import { MAX_RENAMED_SESSION_TITLE_LENGTH } from '../../shared/session-title';
 import { DivisionSwitcher } from './DivisionSwitcher';
 import { Menu, type MenuEntry } from './ui/Menu';
 import { ContextMenu } from './ui/ContextMenu';
+import { WorkflowSessionCaptureDialog } from './workflows/WorkflowSessionCaptureDialog';
 import { Tooltip, TooltipButton } from './ui/Tooltip';
 import { MOD, SIDEBAR_IMPORT_EVENT, SIDEBAR_JOIN_EVENT } from './CommandPalette';
 import {
@@ -139,7 +140,7 @@ function SidebarRailButton({
   active?: boolean;
   badge?: number;
   tag?: string;
-  onClick: () => void;
+  onClick?: () => void;
   disabled?: boolean;
   dashed?: boolean;
 }) {
@@ -430,6 +431,7 @@ export function Sidebar() {
     'sidebar.exportFailed' | 'sidebar.exportPending' | null
   >(null);
   const [exportingSessionId, setExportingSessionId] = useState<string | null>(null);
+  const [captureSessionTarget, setCaptureSessionTarget] = useState<Session | null>(null);
   const [importing, setImporting] = useState(false);
   const [moveSessionTarget, setMoveSessionTarget] = useState<Session | null>(null);
   const [movingChat, setMovingChat] = useState(false);
@@ -1249,6 +1251,13 @@ export function Sidebar() {
           disabled: exportDisabled,
           onSelect: () => void handleExportSession(session),
         });
+        items.push({
+          id: 'turn-into-workflow',
+          label: t('sidebar.turnIntoWorkflow'),
+          icon: <Workflow className="h-3.5 w-3.5" />,
+          disabled: exportPending,
+          onSelect: () => setCaptureSessionTarget(session),
+        });
       }
 
       items.push('separator', {
@@ -1326,12 +1335,11 @@ export function Sidebar() {
             onOpenChange={(open) => {
               setOpenSessionMenuId(open ? session.id : null);
             }}
-            trigger={({ open, toggle }) => (
+            trigger={({ open }) => (
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  toggle();
                 }}
                 aria-label={t('sidebar.chatActions')}
                 aria-expanded={open}
@@ -1623,9 +1631,7 @@ export function Sidebar() {
               side="top"
               align="left"
               items={newChatMenu}
-              trigger={({ toggle }) => (
-                <SidebarRailButton icon={MoreHorizontal} label={t('nav.more')} onClick={toggle} />
-              )}
+              trigger={() => <SidebarRailButton icon={MoreHorizontal} label={t('nav.more')} />}
             />
             <SidebarRailButton
               icon={Settings}
@@ -1705,10 +1711,9 @@ export function Sidebar() {
               className="flex shrink-0"
               items={newChatMenu}
               align="right"
-              trigger={({ toggle, open }) => (
+              trigger={({ open }) => (
                 <TooltipButton
                   type="button"
-                  onClick={toggle}
                   aria-expanded={open}
                   aria-label={t('nav.newChatOptions')}
                   tooltip={t('nav.newChatOptions')}
@@ -2359,6 +2364,18 @@ export function Sidebar() {
         }
         onClose={() => setSessionContextMenu(null)}
       />
+      {captureSessionTarget ? (
+        <WorkflowSessionCaptureDialog
+          open
+          sessionId={captureSessionTarget.id}
+          sessionTitle={captureSessionTarget.title}
+          onClose={() => setCaptureSessionTarget(null)}
+          onSaved={(workflowId) => {
+            void window.electronAPI?.workflows?.focus(workflowId);
+            nav.openAutomations('workflows');
+          }}
+        />
+      ) : null}
     </>
   );
 }

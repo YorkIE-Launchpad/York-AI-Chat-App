@@ -23,6 +23,7 @@ import {
 } from '../../shared/workspace-division';
 import { applyActiveProjectBudgetToModels } from '../../shared/fe-budget-gate';
 import { useTranslation } from 'react-i18next';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { Tooltip, TooltipButton } from './ui/Tooltip';
 import {
   isYorkLlmSelection,
@@ -183,32 +184,6 @@ export function ModelSelector({
     window.addEventListener('york:models-catalog-refreshed', handleCatalogRefresh);
     return () => window.removeEventListener('york:models-catalog-refreshed', handleCatalogRefresh);
   }, [loadModels]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    // Refresh catalog when opening in case backend keys changed.
-    loadModels({ silent: true });
-    loadYorkLlmModels(true);
-    // loadAppleLlmModels(true);
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen, loadModels, loadYorkLlmModels]);
 
   const groupedModels = useMemo(() => {
     return chatCatalogModels.reduce<Record<BackendCloudProvider, BackendModelInfo[]>>(
@@ -386,48 +361,64 @@ export function ModelSelector({
 
   const isDisabled = isLoading || isSaving;
 
+  const handleOpenChange = useCallback(
+    (open: boolean) => {
+      if (isDisabled && open) return;
+      setIsOpen(open);
+      if (open) {
+        loadModels({ silent: true });
+        loadYorkLlmModels(true);
+      }
+    },
+    [isDisabled, loadModels, loadYorkLlmModels]
+  );
+
   return (
     <div
       ref={rootRef}
       className={`composer-model-selector ${fitContent ? '' : 'relative'} ${className}`}
     >
-      <Tooltip label={triggerTitle} side="top">
-        <button
-          type="button"
-          onClick={() => {
-            if (!isDisabled) setIsOpen((open) => !open);
-          }}
-          disabled={isDisabled}
-          aria-haspopup="listbox"
-          aria-expanded={isOpen}
-          aria-label={triggerTitle}
-          className={`inline-flex h-7 min-w-0 items-center gap-1 rounded-lg py-0 text-left text-[12px] transition-colors ${
-            fitContent ? 'w-auto max-w-[8.5rem] px-1.5' : 'h-8 w-full max-w-[11rem] rounded-xl px-2'
-          } ${
-            isOpen
-              ? 'bg-surface-hover text-text-primary'
-              : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-          } disabled:cursor-not-allowed`}
-        >
-          <span className="inline-flex min-w-0 flex-1 items-baseline gap-1 text-[12px] font-medium tracking-[-0.01em]">
-            <span className="truncate">{displayName}</span>
-          </span>
-          <ChevronDown
-            className={`composer-compact-chevron h-3 w-3 shrink-0 text-text-muted transition-transform ${
-              isOpen ? 'rotate-180' : ''
-            }`}
+      <DropdownMenu open={isOpen} onOpenChange={handleOpenChange}>
+        <Tooltip label={triggerTitle} side="top">
+          <DropdownMenuTrigger
+            disabled={isDisabled}
+            render={
+              <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={isOpen}
+                aria-label={triggerTitle}
+                className={`inline-flex h-7 min-w-0 items-center gap-1 rounded-lg py-0 text-left text-[12px] transition-colors ${
+                  fitContent
+                    ? 'w-auto max-w-[8.5rem] px-1.5'
+                    : 'h-8 w-full max-w-[11rem] rounded-xl px-2'
+                } ${
+                  isOpen
+                    ? 'bg-surface-hover text-text-primary'
+                    : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+                } disabled:cursor-not-allowed`}
+              >
+                <span className="inline-flex min-w-0 flex-1 items-baseline gap-1 text-[12px] font-medium tracking-[-0.01em]">
+                  <span className="truncate">{displayName}</span>
+                </span>
+                <ChevronDown
+                  className={`composer-compact-chevron h-3 w-3 shrink-0 text-text-muted transition-transform ${
+                    isOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            }
           />
-        </button>
-      </Tooltip>
-
-      {isOpen && (
-        <div
-          role="listbox"
-          className={`absolute z-30 overflow-hidden rounded-[1.25rem] border border-border-subtle bg-background shadow-elevated ${
+        </Tooltip>
+        <DropdownMenuContent
+          side={placement.direction === 'up' ? 'top' : 'bottom'}
+          align={fitContent ? 'start' : 'end'}
+          sideOffset={8}
+          className={`max-h-[min(28rem,var(--available-height))] overflow-hidden rounded-[1.25rem] border-border-subtle bg-background p-0 shadow-elevated ${
             fitContent
-              ? 'left-0 w-[min(18rem,100%)]'
-              : 'right-0 w-max min-w-[min(14rem,100cqw)] max-w-[min(24rem,calc(100cqw-0.5rem))]'
-          } ${placement.direction === 'up' ? 'bottom-[calc(100%+8px)]' : 'top-[calc(100%+8px)]'}`}
+              ? 'w-[min(18rem,100%)]'
+              : 'w-max min-w-[min(14rem,100cqw)] max-w-[min(24rem,calc(100vw-1rem))]'
+          }`}
         >
           <div style={{ maxHeight: placement.maxHeight }} className="overflow-y-auto py-1.5">
             {!isYorkLlmOnly && (
@@ -709,8 +700,8 @@ export function ModelSelector({
                 </div>
               )}
           </div>
-        </div>
-      )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

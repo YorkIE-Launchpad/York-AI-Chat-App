@@ -60,8 +60,10 @@ export function ChatHeader({
   return (
     <div
       ref={headerRef}
-      className={`relative flex h-12 shrink-0 items-center gap-2.5 border-b border-border-muted bg-background/88 backdrop-blur-md ${
-        macPopoutChrome ? 'titlebar-drag pl-20 pr-4 lg:pr-6' : 'px-4 lg:px-6'
+      className={`relative flex shrink-0 items-center gap-2.5 border-b border-border-muted bg-background/88 backdrop-blur-md ${
+        macPopoutChrome
+          ? 'growthos-mac-window-header titlebar-drag pl-20 pr-4 lg:pr-6'
+          : 'h-12 px-4 lg:px-6'
       }`}
     >
       <Tooltip label={workspaceLabel}>

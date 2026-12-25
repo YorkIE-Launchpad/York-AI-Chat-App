@@ -212,7 +212,10 @@ export function PermissionDialog({ permission }: PermissionDialogProps) {
     );
   };
 
-  const deny = () => respondToPermission(permission.sessionId, permission.toolUseId, 'deny');
+  const deny = () => {
+    holdPermission(permission.toolUseId);
+    respondToPermission(permission.sessionId, permission.toolUseId, 'deny');
+  };
 
   const editedCount = draft.fields.filter((f) => {
     const next = edits[fieldKey(f.path)];

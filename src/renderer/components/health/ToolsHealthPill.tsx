@@ -83,10 +83,10 @@ export function ToolsHealthPill() {
         aria-expanded={open}
         aria-haspopup="dialog"
         tooltip={t('health.pill.title')}
-        className={`inline-flex h-[26px] items-center gap-[7px] rounded-full border px-2.5 text-[12px] font-semibold transition-colors ${
+        className={`titlebar-chip rounded-full border px-2.5 font-medium transition-colors ${
           level === 'degraded'
-            ? 'border-error/40 bg-error/10 text-error'
-            : 'border-border-subtle bg-surface text-text-secondary hover:border-border hover:text-text-primary'
+            ? 'gap-1.5 border-error/40 bg-error/10 text-error'
+            : 'gap-1.5 border-border-subtle bg-surface text-text-secondary hover:border-border hover:text-text-primary'
         }`}
       >
         {level === 'connecting' ? (

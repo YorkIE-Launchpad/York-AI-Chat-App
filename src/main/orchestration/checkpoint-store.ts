@@ -10,6 +10,7 @@ import type {
   CheckpointRunStatus,
   CheckpointStartInput,
 } from '../../shared/orchestration';
+import { sessionIdsFromWorkflowRun } from '../../shared/workflow-graph-edit';
 import { CHECKPOINT_STUCK_MS, RESUMABLE_CHECKPOINT_STATUSES } from '../../shared/orchestration';
 
 export interface CheckpointRunRow {
@@ -63,6 +64,22 @@ export function mapCheckpointRow(row: CheckpointRunRow): CheckpointRun {
 export class CheckpointStore {
   constructor(private readonly db: DatabaseInstance) {}
 
+  /**
+   * Atomically start a run only when no active run exists for the same source + kind.
+   */
+  startRunExclusive(
+    input: CheckpointStartInput & { sourceId: string; kind: CheckpointRunKind }
+  ): { ok: true; run: CheckpointRun } | { ok: false; active: CheckpointRun } {
+    const txn = this.db.raw.transaction(() => {
+      const active = this.findActiveForSource(input.sourceId, input.kind);
+      if (active) {
+        return { ok: false as const, active };
+      }
+      return { ok: true as const, run: this.startRun(input) };
+    });
+    return txn();
+  }
+
   startRun(input: CheckpointStartInput): CheckpointRun {
     const now = Date.now();
     const id = uuidv4();
@@ -103,18 +120,12 @@ export class CheckpointStore {
 
   listByKind(kind: CheckpointRunKind, limit = 50): CheckpointRun[] {
     const rows = this.db
-      .prepare(
-        `SELECT * FROM checkpoint_runs WHERE kind = ? ORDER BY updated_at DESC LIMIT ?`
-      )
+      .prepare(`SELECT * FROM checkpoint_runs WHERE kind = ? ORDER BY updated_at DESC LIMIT ?`)
       .all(kind, limit) as CheckpointRunRow[];
     return rows.map(mapCheckpointRow);
   }
 
-  listBySource(
-    sourceId: string,
-    kind?: CheckpointRunKind,
-    limit = 40
-  ): CheckpointRun[] {
+  listBySource(sourceId: string, kind?: CheckpointRunKind, limit = 40): CheckpointRun[] {
     if (kind) {
       const rows = this.db
         .prepare(
@@ -154,16 +165,21 @@ export class CheckpointStore {
     const existing = this.get(id);
     if (!existing) return null;
     const merged = { ...existing.payload, ...(payload || {}) };
+    const sessionIdFromPayload =
+      payload && typeof (payload as { sessionId?: unknown }).sessionId === 'string'
+        ? (payload as { sessionId: string }).sessionId.trim() || null
+        : null;
     const now = Date.now();
     const completed =
       status === 'completed' || status === 'failed' || status === 'cancelled' ? now : null;
     this.db
       .prepare(
         `UPDATE checkpoint_runs
-         SET step_id = ?, status = ?, payload = ?, updated_at = ?, completed_at = COALESCE(?, completed_at)
+         SET step_id = ?, status = ?, payload = ?, updated_at = ?, completed_at = COALESCE(?, completed_at),
+             session_id = COALESCE(?, session_id)
          WHERE id = ?`
       )
-      .run(stepId, status, JSON.stringify(merged), now, completed, id);
+      .run(stepId, status, JSON.stringify(merged), now, completed, sessionIdFromPayload, id);
     return this.get(id);
   }
 
@@ -198,7 +214,7 @@ export class CheckpointStore {
     this.db
       .prepare(
         `UPDATE checkpoint_runs
-         SET status = 'running', step_id = ?, updated_at = ?, completed_at = NULL, stuck_summary = NULL
+         SET status = 'running', step_id = ?, updated_at = ?, completed_at = NULL, stuck_summary = NULL, error = NULL
          WHERE id = ?`
       )
       .run(stepId || existing.stepId, now, id);
@@ -248,6 +264,24 @@ export class CheckpointStore {
       )
       .get(sessionId) as CheckpointRunRow | undefined;
     return row ? mapCheckpointRow(row) : null;
+  }
+
+  findActiveWorkflowRunForAgentSession(agentSessionId: string): CheckpointRun | null {
+    const sid = agentSessionId.trim();
+    if (!sid) return null;
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM checkpoint_runs
+         WHERE kind = 'workflow' AND status IN ('running', 'paused_for_approval', 'paused_for_input')
+         ORDER BY updated_at DESC
+         LIMIT 80`
+      )
+      .all() as CheckpointRunRow[];
+    for (const row of rows) {
+      const run = mapCheckpointRow(row);
+      if (sessionIdsFromWorkflowRun(run.payload).includes(sid)) return run;
+    }
+    return null;
   }
 
   findActiveForSource(sourceId: string, kind?: CheckpointRunKind): CheckpointRun | null {

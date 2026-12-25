@@ -12,6 +12,7 @@ import {
   formatWorkflowSchedulePrompt,
   formatWorkflowSessionTitle,
   isWorkflowAgentExecutionContext,
+  mergeWorkflowBindingUpdate,
   normalizeWorkflowBinding,
   parseWorkflowSchedulePrompt,
   workflowBindingToStartOptions,
@@ -47,9 +48,9 @@ describe('workflow-build (OpenHuman-style authoring)', () => {
       expect(trigger.cron.weekdays).toEqual([1, 2, 3, 4, 5]);
     }
 
-    expect(result.input.graph.nodes.filter((n) => n.type === 'agent').length).toBeGreaterThanOrEqual(
-      2
-    );
+    expect(
+      result.input.graph.nodes.filter((n) => n.type === 'agent').length
+    ).toBeGreaterThanOrEqual(2);
   });
 
   it('adds approval for side effects and notify when requested', () => {
@@ -243,5 +244,28 @@ describe('workflow title + workspace binding', () => {
 
     expect(normalizeWorkflowBinding({ division: 'project' }).division).toBe('general');
     expect(normalizeWorkflowBinding(null).division).toBe('general');
+  });
+
+  it('mergeWorkflowBindingUpdate clears project fields when patch sets null', () => {
+    const existing = normalizeWorkflowBinding({
+      division: 'project',
+      hubProjectId: 'hub-1',
+      hubProjectName: 'Acme',
+      canonicalKey: 'acme-key',
+    });
+    const merged = mergeWorkflowBindingUpdate(existing, {
+      division: 'general',
+      hubProjectId: null,
+      hubProjectName: null,
+      launchpadProjectId: null,
+      launchpadProjectName: null,
+      folderId: null,
+      folderName: null,
+      canonicalKey: null,
+    });
+    expect(merged.division).toBe('general');
+    expect(merged.hubProjectId).toBeNull();
+    expect(merged.hubProjectName).toBeNull();
+    expect(merged.canonicalKey).toBeNull();
   });
 });

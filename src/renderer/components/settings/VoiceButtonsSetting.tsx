@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../store';
+import { AppSelect } from '../ui/AppSelect';
 import { SettingsSwitch } from './shared';
 import { formatAccelerator, keyEventToAccelerator } from '../../utils/shortcut-accelerator';
 import {
@@ -251,50 +252,32 @@ export function VoiceButtonsSetting() {
               onChange={(event) => setDraft({ ...draft, name: event.target.value })}
             />
             <div className="grid grid-cols-2 gap-2">
-              <select
-                className="rounded-lg border border-border bg-background px-2 py-1 text-sm"
+              <AppSelect
                 aria-label={t('voiceButtons.icon')}
                 value={draft.icon}
-                onChange={(event) =>
-                  setDraft({ ...draft, icon: event.target.value as VoiceButtonIcon })
-                }
-              >
-                {VOICE_BUTTON_ICONS.map((icon) => (
-                  <option key={icon} value={icon}>
-                    {icon}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="rounded-lg border border-border bg-background px-2 py-1 text-sm"
+                onValueChange={(icon) => setDraft({ ...draft, icon: icon as VoiceButtonIcon })}
+                options={VOICE_BUTTON_ICONS.map((icon) => ({ value: icon, label: icon }))}
+              />
+              <AppSelect
                 aria-label={t('voiceButtons.mode')}
                 value={draft.mode}
-                onChange={(event) =>
-                  setDraft({ ...draft, mode: event.target.value as VoiceButtonMode })
-                }
-              >
-                {MODES.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {t(`voiceButtons.mode_${mode}`)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(mode) => setDraft({ ...draft, mode: mode as VoiceButtonMode })}
+                options={MODES.map((mode) => ({
+                  value: mode,
+                  label: t(`voiceButtons.mode_${mode}`),
+                }))}
+              />
             </div>
             {draft.mode === 'rewrite' && (
-              <select
-                className="w-full rounded-lg border border-border bg-background px-2 py-1 text-sm"
+              <AppSelect
+                className="w-full"
                 aria-label={t('voiceButtons.preset')}
                 value={draft.rewritePreset ?? 'custom'}
-                onChange={(event) =>
-                  setDraft({ ...draft, rewritePreset: event.target.value as VoiceRewritePreset })
+                onValueChange={(preset) =>
+                  setDraft({ ...draft, rewritePreset: preset as VoiceRewritePreset })
                 }
-              >
-                {PRESETS.map((preset) => (
-                  <option key={preset} value={preset}>
-                    {preset}
-                  </option>
-                ))}
-              </select>
+                options={PRESETS.map((preset) => ({ value: preset, label: preset }))}
+              />
             )}
             <textarea
               className="min-h-16 w-full rounded-lg border border-border bg-background px-2 py-1 text-sm"
@@ -315,20 +298,17 @@ export function VoiceButtonsSetting() {
                 value={draft.tone ?? 'neutral'}
                 onChange={(event) => setDraft({ ...draft, tone: event.target.value })}
               />
-              <select
-                className="rounded-lg border border-border bg-background px-2 py-1 text-sm"
+              <AppSelect
                 aria-label={t('voiceButtons.insert')}
                 value={draft.insertMode}
-                onChange={(event) =>
-                  setDraft({ ...draft, insertMode: event.target.value as VoiceInsertMode })
+                onValueChange={(mode) =>
+                  setDraft({ ...draft, insertMode: mode as VoiceInsertMode })
                 }
-              >
-                {INSERTS.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {t(`voiceButtons.insert_${mode}`)}
-                  </option>
-                ))}
-              </select>
+                options={INSERTS.map((mode) => ({
+                  value: mode,
+                  label: t(`voiceButtons.insert_${mode}`),
+                }))}
+              />
             </div>
             <div className="flex gap-2">
               <button

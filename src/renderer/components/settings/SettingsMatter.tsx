@@ -13,6 +13,7 @@ import {
   type OpportunityTarget,
 } from '../../../shared/matter';
 import { useAppStore } from '../../store';
+import { AppSelect } from '../ui/AppSelect';
 import { SettingsContentSection } from './shared';
 
 function ToggleField({
@@ -378,15 +379,18 @@ export function SettingsMatter() {
           </label>
           <label className="text-sm text-text-primary sm:col-span-2">
             {t('matter.sensitivity')}
-            <select
-              value={draft.sensitivity}
-              onChange={(e) => patch({ sensitivity: e.target.value as MatterSensitivity })}
-              className="mt-1 w-full rounded-lg border border-border-muted bg-background px-3 py-2 text-sm"
-            >
-              <option value="calm">{t('matter.sensitivityCalm')}</option>
-              <option value="balanced">{t('matter.sensitivityBalanced')}</option>
-              <option value="hyper">{t('matter.sensitivityHyper')}</option>
-            </select>
+            <div className="mt-1">
+              <AppSelect
+                className="w-full"
+                value={draft.sensitivity}
+                onValueChange={(value) => patch({ sensitivity: value as MatterSensitivity })}
+                options={[
+                  { value: 'calm', label: t('matter.sensitivityCalm') },
+                  { value: 'balanced', label: t('matter.sensitivityBalanced') },
+                  { value: 'hyper', label: t('matter.sensitivityHyper') },
+                ]}
+              />
+            </div>
           </label>
           <label className="text-sm text-text-primary sm:col-span-2">
             <span className="flex items-center justify-between gap-3">

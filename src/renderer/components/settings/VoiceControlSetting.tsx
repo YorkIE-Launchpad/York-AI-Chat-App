@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Keyboard, Mic } from 'lucide-react';
+import { AppSelect } from '../ui/AppSelect';
 import { SettingsSwitch } from './shared';
 import { formatAccelerator, keyEventToAccelerator } from '../../utils/shortcut-accelerator';
 import type { ScreenSnapShortcutResult } from '../../../shared/screen-snap';
@@ -212,17 +213,15 @@ export function VoiceControlSetting() {
 
           <label className="flex items-center gap-2 text-sm text-text-primary">
             {t('voice.followUp', 'Keep listening for follow-ups for')}
-            <select
-              value={config.followUpSeconds}
-              onChange={(event) => void update({ followUpSeconds: Number(event.target.value) })}
-              className="rounded-lg border border-border bg-surface px-2 py-1 text-sm"
-            >
-              {FOLLOW_UP_OPTIONS.map((seconds) => (
-                <option key={seconds} value={seconds}>
-                  {t('voice.seconds', '{{count}} seconds', { count: seconds })}
-                </option>
-              ))}
-            </select>
+            <AppSelect
+              className="w-auto min-w-[7rem]"
+              value={String(config.followUpSeconds)}
+              onValueChange={(value) => void update({ followUpSeconds: Number(value) })}
+              options={FOLLOW_UP_OPTIONS.map((seconds) => ({
+                value: String(seconds),
+                label: t('voice.seconds', '{{count}} seconds', { count: seconds }),
+              }))}
+            />
           </label>
         </div>
       )}

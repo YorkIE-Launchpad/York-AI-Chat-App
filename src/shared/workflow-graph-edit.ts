@@ -530,9 +530,12 @@ export function formatInputAnswersSummary(
   return lines.join('\n');
 }
 
+/** Max characters per prior step summary injected into agent prompts. */
+export const WORKFLOW_PRIOR_STEP_HANDOFF_MAX_CHARS = 4_000;
+
 /**
- * Collect successful agent + input step results for handoff into later prompts.
- * (Name kept for compatibility; also includes input answers.)
+ * Collect successful agent, tool, and input step results for handoff into later prompts.
+ * (Name kept for compatibility.)
  */
 export function extractPriorAgentResults(
   steps: Array<{
@@ -569,7 +572,7 @@ export function extractPriorAgentResults(
       }
       continue;
     }
-    if (s.type && s.type !== 'agent') continue;
+    if (s.type && s.type !== 'agent' && s.type !== 'tool') continue;
     let summary = (s.summary || '').trim();
     if (s.output && typeof s.output === 'object' && s.output !== null) {
       const o = s.output as { summary?: unknown };

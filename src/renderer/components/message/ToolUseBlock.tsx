@@ -16,6 +16,7 @@ import { TodoWriteBlock } from './TodoWriteBlock';
 import { getToolIcon, getToolLabel } from './toolHelpers';
 import { AttachmentImageThumb } from '../attachments';
 import { ALLOWED_IMAGE_MIME_TYPES } from '../../utils/attachment-preview';
+import { IntegrationAppIcon } from '../integrations/IntegrationAppIcon';
 
 interface ToolUseBlockProps {
   block: ToolUseContent;
@@ -181,8 +182,13 @@ export const ToolUseBlock = memo(function ToolUseBlock({
 
         {/* MCP badge */}
         {isMCPTool && mcpServerName && (
-          <span className="px-1.5 py-0.5 text-[10px] rounded-md bg-mcp/15 text-mcp flex-shrink-0 font-medium">
-            {mcpServerName}
+          <span className="inline-flex max-w-[140px] items-center gap-1 rounded-md bg-mcp/15 px-1.5 py-0.5 text-[10px] font-medium text-mcp flex-shrink-0">
+            <IntegrationAppIcon
+              source={{ name: mcpServerName.replace(/_/g, ' ') }}
+              size={14}
+              className="rounded-[4px]"
+            />
+            <span className="truncate">{mcpServerName}</span>
           </span>
         )}
 

@@ -166,6 +166,33 @@ export interface WorkflowDefinitionInput {
 
 export type WorkflowBindingUpdate = Partial<WorkflowBinding>;
 
+const BINDING_PATCH_KEYS = [
+  'division',
+  'hubProjectId',
+  'hubProjectName',
+  'launchpadProjectId',
+  'launchpadProjectName',
+  'folderId',
+  'folderName',
+  'canonicalKey',
+  'clientName',
+  'clientProjectIds',
+] as const satisfies readonly (keyof WorkflowBinding)[];
+
+/** Merge binding patches; explicit `null` clears fields (unlike `??`). */
+export function mergeWorkflowBindingUpdate(
+  existing: WorkflowBinding,
+  patch: WorkflowBindingUpdate
+): WorkflowBinding {
+  const merged = { ...existing };
+  for (const key of BINDING_PATCH_KEYS) {
+    if (patch[key] !== undefined) {
+      (merged as WorkflowBinding)[key] = patch[key] as never;
+    }
+  }
+  return normalizeWorkflowBinding(merged);
+}
+
 /** Max length for stored workflow display titles. */
 export const WORKFLOW_TITLE_MAX_LENGTH = 60;
 

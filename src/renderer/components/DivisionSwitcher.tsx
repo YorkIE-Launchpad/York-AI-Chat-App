@@ -4,6 +4,8 @@ import {
   Briefcase,
   Building2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Layers,
   Loader2,
   Folder,
@@ -11,6 +13,7 @@ import {
   Search,
   Users,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../store';
 import type { ActiveDivision, PersonalFolder } from '../../shared/workspace-division';
 import {
@@ -533,6 +536,7 @@ export function DivisionSwitcher({
                   icon={Users}
                   label="Client"
                   description="All projects for one client · York-managed models"
+                  showDrillIn
                   active={activeDivision?.kind === 'client'}
                   onClick={() =>
                     void selectDivision({
@@ -547,6 +551,7 @@ export function DivisionSwitcher({
                   icon={Briefcase}
                   label="Project"
                   description="Hub + LaunchPad · York-managed models"
+                  showDrillIn
                   active={activeDivision?.kind === 'project'}
                   onClick={() =>
                     void selectDivision({
@@ -573,14 +578,14 @@ export function DivisionSwitcher({
             ) : pickingClient ? (
               <div className="flex max-h-80 flex-col py-1">
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center px-3 py-2 text-xs text-text-muted">
-                  <button
-                    type="button"
-                    className="justify-self-start hover:text-text-primary"
-                    onClick={() => setPickingClient(false)}
-                  >
-                    ← Back
-                  </button>
-                  <span>Clients</span>
+                  <WorkspacePickerBackButton
+                    className="justify-self-start"
+                    onClick={() => {
+                      setClientQuery('');
+                      setPickingClient(false);
+                    }}
+                  />
+                  <span className="font-medium text-text-primary">Clients</span>
                   <CatalogRefreshButton
                     label="Refresh clients"
                     busy={loadingProjects}
@@ -655,14 +660,14 @@ export function DivisionSwitcher({
             ) : pickingProject ? (
               <div className="flex max-h-80 flex-col py-1">
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center px-3 py-2 text-xs text-text-muted">
-                  <button
-                    type="button"
-                    className="justify-self-start hover:text-text-primary"
-                    onClick={() => setPickingProject(false)}
-                  >
-                    ← Back
-                  </button>
-                  <span>Company projects</span>
+                  <WorkspacePickerBackButton
+                    className="justify-self-start"
+                    onClick={() => {
+                      setProjectQuery('');
+                      setPickingProject(false);
+                    }}
+                  />
+                  <span className="font-medium text-text-primary">Company projects</span>
                   <CatalogRefreshButton
                     label="Refresh projects"
                     busy={loadingProjects}
@@ -757,6 +762,28 @@ export function DivisionSwitcher({
   );
 }
 
+function WorkspacePickerBackButton({
+  onClick,
+  className = '',
+}: {
+  onClick: () => void;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <TooltipButton
+      type="button"
+      onClick={onClick}
+      tooltip={t('nav.back')}
+      tooltipSide="top"
+      aria-label={t('nav.back')}
+      className={`inline-flex h-6 w-6 items-center justify-center rounded text-text-muted hover:bg-bg-secondary hover:text-text-primary ${className}`}
+    >
+      <ChevronLeft className="h-4 w-4" />
+    </TooltipButton>
+  );
+}
+
 function CatalogRefreshButton({
   label,
   busy,
@@ -772,6 +799,7 @@ function CatalogRefreshButton({
       onClick={onClick}
       disabled={busy}
       tooltip={label}
+      tooltipSide="left"
       aria-label={label}
       className="inline-flex h-6 w-6 items-center justify-center justify-self-end rounded text-text-muted hover:bg-bg-secondary hover:text-text-primary disabled:opacity-60"
     >
@@ -810,12 +838,14 @@ function MenuItem({
   label,
   description,
   active,
+  showDrillIn = false,
   onClick,
 }: {
   icon: typeof Layers;
   label: string;
   description: string;
   active: boolean;
+  showDrillIn?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -831,6 +861,9 @@ function MenuItem({
         <span className="block text-sm font-medium text-text-primary">{label}</span>
         <span className="block text-xs text-text-muted">{description}</span>
       </span>
+      {showDrillIn ? (
+        <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" aria-hidden />
+      ) : null}
     </button>
   );
 }

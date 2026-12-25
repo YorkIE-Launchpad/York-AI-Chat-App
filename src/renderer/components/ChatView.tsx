@@ -1017,7 +1017,7 @@ export function ChatView({ readOnly = false }: { readOnly?: boolean }) {
         ) : null}
         <div
           ref={scrollContainerRef}
-          className="min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+          className="scroll-stable-gutter min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
         >
           <div
             ref={messagesContainerRef}
@@ -1157,8 +1157,10 @@ export function ChatView({ readOnly = false }: { readOnly?: boolean }) {
                 <ToolsHealthNote variant="chat" />
 
                 <div
-                  className={`composer-shell relative flex min-w-0 flex-col gap-2 rounded-[14px] border border-border bg-surface px-3 pb-2 pt-3 shadow-soft transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/15 ${
-                    isDragging ? 'border-accent bg-accent/5 ring-[3px] ring-accent/15' : ''
+                  className={`composer-shell relative flex min-w-0 flex-col gap-2 rounded-[14px] border border-border bg-surface px-3 pb-2 pt-3 shadow-soft ${
+                    isDragging
+                      ? 'border-accent bg-accent/5 shadow-[0_0_0_3px_var(--color-accent-muted)]'
+                      : ''
                   }`}
                 >
                   <SlashCommandMenu
@@ -1258,7 +1260,7 @@ export function ChatView({ readOnly = false }: { readOnly?: boolean }) {
                     }
                     disabled={isSubmitting || collabBlocksComposer || sharedDocBlocksComposer}
                     rows={1}
-                    className="w-full min-w-0 resize-none overflow-hidden border-none bg-transparent px-0.5 py-0.5 text-[14.5px] leading-6 text-text-primary outline-none placeholder:text-text-muted"
+                    className="composer-input w-full min-w-0 resize-none overflow-hidden border-none bg-transparent px-0.5 py-0.5 text-[14.5px] leading-6 text-text-primary outline-none placeholder:text-text-muted"
                   />
 
                   <div className="composer-toolbar">

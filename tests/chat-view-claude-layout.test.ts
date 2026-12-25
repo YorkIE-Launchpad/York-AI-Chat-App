@@ -27,10 +27,10 @@ describe('ChatView Claude-style layout', () => {
     expect(source).toContain('border-border-muted');
   });
 
-  it('uses the shared composer card with an accent focus ring and round send button', () => {
+  it('uses the shared composer card with composer-shell focus styles and round send button', () => {
     const source = readChatView();
     expect(source).toContain('rounded-[14px] border border-border bg-surface');
-    expect(source).toContain('focus-within:ring-accent/15');
+    expect(source).toContain('composer-shell');
     expect(source).toContain('<ArrowUp');
     expect(source).toContain('shadow-soft');
   });

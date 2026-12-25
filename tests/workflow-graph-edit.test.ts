@@ -153,6 +153,20 @@ describe('workflow-graph-edit', () => {
     expect(prior).toEqual([{ label: 'Research', summary: 'Found two blockers.' }]);
   });
 
+  it('extracts prior tool step summaries for handoff', () => {
+    const prior = extractPriorAgentResults([
+      {
+        nodeId: 'tool_1',
+        type: 'tool',
+        label: 'Hub ping',
+        status: 'success',
+        summary: 'employees: 12',
+        output: { summary: 'employees: 12', resultPreview: { count: 12 } },
+      },
+    ]);
+    expect(prior).toEqual([{ label: 'Hub ping', summary: 'employees: 12' }]);
+  });
+
   it('collects session ids from run payload and step outputs', () => {
     const ids = sessionIdsFromWorkflowRun({
       sessionId: 'sess-final',
