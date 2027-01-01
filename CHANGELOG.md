@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.13.10] - 2027-01-01
+
+### Fixed
+
+- York LLM chat failed with “empty success result” when the app still used the retired model id `Qwen/Qwen4-35B-A3B-FP8`. The picker and routing now load live ids from `/v1/models` (for example `qwen4-35b-a3b-nvfp4`, `nemotron-decision-8b`) and migrate retired selections on startup.
+- The backend York LLM proxy flags streaming completions that return no assistant text, so the desktop gets a clear error instead of a silent empty turn.
+- Regenerate resends your last user message instead of submitting an empty prompt.
+- Chat turns recover assistant text from the live stream when the SDK `message_end` payload has no content blocks.
+
+### Changed
+
+- Hub model menu lists every model returned by the York LLM server, with readable labels for V1 (Qwen4), Decision, and Thinking-style ids.
+
+### Improved
+
+- Chat composer layout: less empty space in the input, aligned toolbar controls, and no nested focus ring inside the composer shell.
+- Slash (`/`) skill menu anchors to the textarea and picks up/down placement based on available space.
+
 ## [3.3.0] - 2026-04-18
 
 First stable release of the 3.3.x series. Graduated from 9 beta releases with 30+ commits since beta.9.
