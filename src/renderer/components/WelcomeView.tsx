@@ -52,7 +52,10 @@ import { parseExternalReferenceUrl } from '../../shared/external-reference-urls'
 import { ChatLoopPanel } from './ChatLoopPanel';
 import { isImageExtension } from '../utils/attachment-preview';
 import { handleComposerTextKeyDown } from '../utils/composer-text-editing';
-import { adjustComposerTextareaHeight } from '../utils/adjust-composer-textarea-height';
+import {
+  adjustComposerTextareaHeight,
+  COMPOSER_TEXTAREA_HUB_MIN_HEIGHT_PX,
+} from '../utils/adjust-composer-textarea-height';
 import {
   isBrowserFileImage,
   loadComposerImageFromPath,
@@ -881,7 +884,11 @@ export function WelcomeView() {
   // Auto-adjust textarea height based on content
   const adjustTextareaHeight = () => {
     const textarea = textareaRef.current;
-    if (textarea) adjustComposerTextareaHeight(textarea);
+    if (textarea) {
+      adjustComposerTextareaHeight(textarea, {
+        minHeightPx: COMPOSER_TEXTAREA_HUB_MIN_HEIGHT_PX,
+      });
+    }
   };
 
   // Adjust height when prompt changes
@@ -908,7 +915,7 @@ export function WelcomeView() {
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`composer-shell relative flex min-w-0 flex-col gap-1.5 rounded-[14px] border border-border bg-surface px-3 py-2.5 ${
+      className={`composer-shell composer-shell--hub relative flex min-w-0 flex-col gap-2.5 rounded-[14px] border border-border bg-surface px-3.5 ${
         isDragging ? 'border-accent bg-accent/5 shadow-[0_0_0_3px_var(--color-accent-muted)]' : ''
       }`}
     >
@@ -1088,7 +1095,7 @@ export function WelcomeView() {
             : t('welcome.placeholderSkillHint')
         }
         rows={1}
-        className="composer-input w-full min-w-0 resize-none overflow-hidden border-none bg-transparent px-0 py-px text-[14.5px] leading-6 text-text-primary outline-none placeholder:text-text-muted focus-visible:outline-none"
+        className="composer-input w-full min-w-0 resize-none overflow-hidden border-none bg-transparent px-0 py-1.5 text-[15px] leading-relaxed text-text-primary outline-none placeholder:text-text-muted focus-visible:outline-none"
         onKeyDown={(e) => {
           if (isSlashMenuOpen) {
             if (e.key === 'ArrowDown') {

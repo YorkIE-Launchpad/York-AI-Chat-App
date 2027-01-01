@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Improved
 
-- Chat composer layout: less empty space in the input, aligned toolbar controls, and no nested focus ring inside the composer shell.
+- Chat composer layout: hub welcome composer uses a taller default input area again (comfortable min height, roomier padding) while keeping toolbar alignment and a single shell focus ring.
 - Slash (`/`) skill menu anchors to the textarea and picks up/down placement based on available space.
 
 ## [3.3.0] - 2026-04-18

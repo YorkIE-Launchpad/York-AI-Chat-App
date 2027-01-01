@@ -1153,7 +1153,7 @@ export function ChatView({ readOnly = false }: { readOnly?: boolean }) {
                 <ToolsHealthNote variant="chat" />
 
                 <div
-                  className={`composer-shell relative flex min-w-0 flex-col gap-1.5 rounded-[14px] border border-border bg-surface px-3 py-2.5 shadow-soft ${
+                  className={`composer-shell relative flex min-w-0 flex-col gap-2 rounded-[14px] border border-border bg-surface px-3.5 pt-3 pb-2.5 shadow-soft ${
                     isDragging
                       ? 'border-accent bg-accent/5 shadow-[0_0_0_3px_var(--color-accent-muted)]'
                       : ''
@@ -1247,7 +1247,7 @@ export function ChatView({ readOnly = false }: { readOnly?: boolean }) {
                     }
                     disabled={isSubmitting || collabBlocksComposer || sharedDocBlocksComposer}
                     rows={1}
-                    className="composer-input w-full min-w-0 resize-none overflow-hidden border-none bg-transparent px-0 py-px text-[14.5px] leading-6 text-text-primary outline-none placeholder:text-text-muted focus-visible:outline-none"
+                    className="composer-input w-full min-w-0 resize-none overflow-hidden border-none bg-transparent px-0 py-1 text-[14.5px] leading-6 text-text-primary outline-none placeholder:text-text-muted focus-visible:outline-none"
                   />
 
                   <SlashCommandMenu
