@@ -3,11 +3,21 @@ import { BACKEND_PROXY_PLACEHOLDER_KEY } from './backend-config';
 export const DEFAULT_YORK_LLM_BASE_URL = 'http://llm.yorkdevs.link:2222/v1';
 export const DEFAULT_YORK_LLM_MAX_CONCURRENT = 4;
 export const YORK_LLM_DISPLAY_NAME = 'York LLM V1';
+export const YORK_LLM_DECISION_DISPLAY_NAME = 'York LLM Decision';
+export const YORK_LLM_THINKING_DISPLAY_NAME = 'York LLM Thinking';
 /**
- * Model id the shared server accepts for York LLM V1.
- * Retired aliases such as Qwen3.8-Flash-Next return 404.
+ * Retired pinned alias (404 on current server). Migrated via `/v1/models`.
+ * @deprecated Use ids returned from `listYorkLlmModels()`.
  */
-export const YORK_LLM_V1_MODEL_ID = 'Qwen/Qwen4-35B-A3B-FP8';
+export const LEGACY_YORK_LLM_V1_MODEL_ID = 'Qwen/Qwen4-35B-A3B-FP8';
+/** @deprecated Use `LEGACY_YORK_LLM_V1_MODEL_ID` or `resolveDefaultYorkLlmModelId()`. */
+export const YORK_LLM_V1_MODEL_ID = LEGACY_YORK_LLM_V1_MODEL_ID;
+
+/** Ids that must be remapped to a live `/v1/models` entry before chat. */
+export const RETIRED_YORK_LLM_MODEL_IDS = new Set([
+  LEGACY_YORK_LLM_V1_MODEL_ID.toLowerCase(),
+  'qwen3.8-flash-next',
+]);
 /** Slack model-picker value; the real gguf id is resolved when the user selects it. */
 export const YORK_LLM_SLACK_MODEL_ID = 'york-llm';
 export const YORK_LLM_SESSION_HEADER = 'X-York-Llm-Session-Id';
@@ -171,14 +181,60 @@ export function isYorkLlmChatCompletionUrl(
   }
 }
 
-/** Picker label. York LLM V1 always names the pinned Qwen4 model. */
-export function formatYorkLlmModelName(_id: string): string {
-  return YORK_LLM_DISPLAY_NAME;
+/** Picker label from the live server model id. */
+export function formatYorkLlmModelName(id: string): string {
+  const trimmed = id.trim();
+  if (!trimmed) return YORK_LLM_DISPLAY_NAME;
+  const lower = trimmed.toLowerCase();
+  if (lower.includes('decision') || lower.includes('nemotron-decision')) {
+    return YORK_LLM_DECISION_DISPLAY_NAME;
+  }
+  if (lower.includes('think')) {
+    return YORK_LLM_THINKING_DISPLAY_NAME;
+  }
+  if (lower.startsWith('qwen4') || lower.includes('qwen4-')) {
+    return YORK_LLM_DISPLAY_NAME;
+  }
+  return trimmed;
 }
 
-/** True when the id is the alias the shared York server accepts. */
+export function compareYorkLlmModelIdsForDisplay(a: string, b: string): number {
+  const rank = (id: string): number => {
+    const lower = id.toLowerCase();
+    if (lower.startsWith('qwen4') || lower.includes('qwen4-')) return 0;
+    if (lower.includes('decision') || lower.includes('nemotron-decision')) return 1;
+    if (lower.includes('think')) return 2;
+    return 3;
+  };
+  const delta = rank(a) - rank(b);
+  if (delta !== 0) return delta;
+  return a.localeCompare(b);
+}
+
+/** Default routine-chat model from a `/v1/models` id list. */
+export function pickDefaultYorkLlmModelId(catalogIds: string[]): string {
+  if (catalogIds.length === 0) return '';
+  const ranked = [...catalogIds].sort(compareYorkLlmModelIdsForDisplay);
+  return ranked[0] ?? '';
+}
+
+export function isRetiredYorkLlmModelId(id: string | null | undefined): boolean {
+  const trimmed = (id ?? '').trim().toLowerCase();
+  if (!trimmed) return false;
+  return RETIRED_YORK_LLM_MODEL_IDS.has(trimmed);
+}
+
+/** True for the primary Qwen4 chat model id (live server alias). */
+export function isYorkLlmPrimaryChatModelId(id: string | null | undefined): boolean {
+  const trimmed = (id ?? '').trim().toLowerCase();
+  if (!trimmed) return false;
+  if (isRetiredYorkLlmModelId(trimmed)) return false;
+  return trimmed.startsWith('qwen4') || trimmed.includes('qwen4-');
+}
+
+/** @deprecated Prefer `isYorkLlmPrimaryChatModelId` or `isRetiredYorkLlmModelId`. */
 export function isYorkLlmV1ModelId(id: string | null | undefined): boolean {
-  return (id ?? '').trim().toLowerCase() === YORK_LLM_V1_MODEL_ID.toLowerCase();
+  return isYorkLlmPrimaryChatModelId(id);
 }
 
 export function extractYorkLlmContextWindow(modelPayload: unknown): number | undefined {

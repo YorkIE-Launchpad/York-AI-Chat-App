@@ -72,6 +72,7 @@ import {
 import { isImageExtension } from '../utils/attachment-preview';
 import { loadComposerImageFromPath } from '../utils/load-composer-image';
 import { handleComposerTextKeyDown } from '../utils/composer-text-editing';
+import { adjustComposerTextareaHeight } from '../utils/adjust-composer-textarea-height';
 import { useDictation } from '../hooks/useDictation';
 import { DictationButton } from './DictationButton';
 import { ClientOutdatedUpdateActions } from './ClientOutdatedUpdateActions';
@@ -107,6 +108,7 @@ export function ChatView({ readOnly = false }: { readOnly?: boolean }) {
   const {
     continueSession,
     editLastPrompt,
+    regenerateLastResponse,
     sendImageTurn,
     stopSession,
     removeQueuedMessage,
@@ -860,13 +862,7 @@ export function ChatView({ readOnly = false }: { readOnly?: boolean }) {
   const adjustTextareaHeight = useCallback(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
-    // Reset height to auto to get the correct scrollHeight for current width
-    textarea.style.height = 'auto';
-    // Cap at ~8 lines; empty/single-line stays compact
-    const maxHeight = 200;
-    const newHeight = Math.min(textarea.scrollHeight, maxHeight);
-    textarea.style.height = `${newHeight}px`;
-    textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+    adjustComposerTextareaHeight(textarea);
   }, []);
 
   // Adjust height when prompt changes (including clear after send)
@@ -1057,7 +1053,7 @@ export function ChatView({ readOnly = false }: { readOnly?: boolean }) {
                       onRegenerate={
                         !composerHidden && isLastAssistant && !canStop
                           ? () => {
-                              void continueSession(message.sessionId, '');
+                              void regenerateLastResponse(message.sessionId);
                             }
                           : undefined
                       }
@@ -1157,21 +1153,12 @@ export function ChatView({ readOnly = false }: { readOnly?: boolean }) {
                 <ToolsHealthNote variant="chat" />
 
                 <div
-                  className={`composer-shell relative flex min-w-0 flex-col gap-2 rounded-[14px] border border-border bg-surface px-3 pb-2 pt-3 shadow-soft ${
+                  className={`composer-shell relative flex min-w-0 flex-col gap-2 rounded-[14px] border border-border bg-surface px-3.5 pt-3 pb-2.5 shadow-soft ${
                     isDragging
                       ? 'border-accent bg-accent/5 shadow-[0_0_0_3px_var(--color-accent-muted)]'
                       : ''
                   }`}
                 >
-                  <SlashCommandMenu
-                    open={isSlashMenuOpen}
-                    skills={slashSkills}
-                    selectedIndex={slashSelectedIndex}
-                    onSelect={handleSelectSlashSkill}
-                    onHoverIndex={setSlashSelectedIndex}
-                    onClose={closeSlashMenu}
-                  />
-
                   <textarea
                     ref={textareaRef}
                     value={prompt}
@@ -1260,7 +1247,17 @@ export function ChatView({ readOnly = false }: { readOnly?: boolean }) {
                     }
                     disabled={isSubmitting || collabBlocksComposer || sharedDocBlocksComposer}
                     rows={1}
-                    className="composer-input w-full min-w-0 resize-none overflow-hidden border-none bg-transparent px-0.5 py-0.5 text-[14.5px] leading-6 text-text-primary outline-none placeholder:text-text-muted"
+                    className="composer-input w-full min-w-0 resize-none overflow-hidden border-none bg-transparent px-0 py-1 text-[14.5px] leading-6 text-text-primary outline-none placeholder:text-text-muted focus-visible:outline-none"
+                  />
+
+                  <SlashCommandMenu
+                    open={isSlashMenuOpen}
+                    anchorRef={textareaRef}
+                    skills={slashSkills}
+                    selectedIndex={slashSelectedIndex}
+                    onSelect={handleSelectSlashSkill}
+                    onHoverIndex={setSlashSelectedIndex}
+                    onClose={closeSlashMenu}
                   />
 
                   <div className="composer-toolbar">

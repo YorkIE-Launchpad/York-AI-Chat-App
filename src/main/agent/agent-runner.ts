@@ -203,14 +203,13 @@ import {
   isAppleLlmBaseUrl,
 } from '../../shared/apple-llm-config';
 import { ensureAppleLlmServer } from '../apple-llm/apple-fm-service';
-import { getYorkLlmModelContextWindow } from '../config/york-llm-api';
+import { getYorkLlmModelContextWindow, resolveDefaultYorkLlmModelId } from '../config/york-llm-api';
 import { acquireYorkLlmSlot, subscribeYorkLlmQueue } from '../york-llm/york-llm-gate';
 import {
   isYorkLlmBaseUrl,
-  isYorkLlmV1ModelId,
+  isRetiredYorkLlmModelId,
   resolveYorkLlmApiKey,
   resolveYorkLlmBaseUrl,
-  YORK_LLM_V1_MODEL_ID,
   YORK_LLM_PROMPT_TIMEOUT_MS,
   YORK_LLM_SDK_MAX_RETRIES,
   YORK_LLM_SESSION_HEADER,
@@ -2301,15 +2300,18 @@ ${hints.join('\n')}
         });
       }
 
-      if (isYorkLlmBaseUrl(runtimeConfig.baseUrl) && !isYorkLlmV1ModelId(modelString)) {
-        logCtx(
-          '[CoworkAgentRunner] Replacing retired York model',
-          modelString || '(empty)',
-          'with',
-          YORK_LLM_V1_MODEL_ID
-        );
-        modelString = YORK_LLM_V1_MODEL_ID;
-        runtimeConfig.model = YORK_LLM_V1_MODEL_ID;
+      if (isYorkLlmBaseUrl(runtimeConfig.baseUrl) && isRetiredYorkLlmModelId(modelString)) {
+        const replacement = await resolveDefaultYorkLlmModelId();
+        if (replacement) {
+          logCtx(
+            '[CoworkAgentRunner] Replacing retired York model',
+            modelString || '(empty)',
+            'with',
+            replacement
+          );
+          modelString = replacement;
+          runtimeConfig.model = replacement;
+        }
       }
 
       // Provider must be set (York proxy gating is FE-owned).
@@ -3991,9 +3993,10 @@ ${
               if (process.env.YORK_IE_LOG_SDK_MESSAGES_FULL === '1') {
                 log('[CoworkAgentRunner] message_end raw message:', safeStringify(msg, 2));
               }
+              const streamedTextSnapshot = streamedText;
               const resolvedPayload = resolveMessageEndPayload({
                 message: msg as Parameters<typeof resolveMessageEndPayload>[0]['message'],
-                streamedText,
+                streamedText: streamedTextSnapshot,
               });
               streamedText = resolvedPayload.nextStreamedText;
               if (provider === 'ollama') {
@@ -4103,6 +4106,13 @@ ${
                     'message_end'
                   );
                   if (controller.signal.aborted) break;
+                }
+
+                if (contentBlocks.length === 0 && streamedTextSnapshot.trim()) {
+                  contentBlocks.push({
+                    type: 'text',
+                    text: sanitizeOutputPaths(streamedTextSnapshot.trim()),
+                  });
                 }
 
                 if (contentBlocks.length > 0) {

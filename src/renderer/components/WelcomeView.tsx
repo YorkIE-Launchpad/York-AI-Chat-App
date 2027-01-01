@@ -53,6 +53,10 @@ import { ChatLoopPanel } from './ChatLoopPanel';
 import { isImageExtension } from '../utils/attachment-preview';
 import { handleComposerTextKeyDown } from '../utils/composer-text-editing';
 import {
+  adjustComposerTextareaHeight,
+  COMPOSER_TEXTAREA_HUB_MIN_HEIGHT_PX,
+} from '../utils/adjust-composer-textarea-height';
+import {
   isBrowserFileImage,
   loadComposerImageFromPath,
   mimeForAttachedFile,
@@ -190,6 +194,11 @@ export function WelcomeView() {
     },
     [closeSlashMenu, cursorIndex, prompt, skillTrigger]
   );
+  useEffect(() => {
+    if (!isSlashMenuOpen) return;
+    setActionsMenuOpen(false);
+    setLoopMenuOpen(false);
+  }, [isSlashMenuOpen]);
   useEffect(() => {
     if (!actionsMenuOpen && !loopMenuOpen) return;
     const onPointerDown = (event: MouseEvent) => {
@@ -876,14 +885,9 @@ export function WelcomeView() {
   const adjustTextareaHeight = () => {
     const textarea = textareaRef.current;
     if (textarea) {
-      // Reset height to auto to get the correct scrollHeight
-      textarea.style.height = 'auto';
-      // Set max height to 200px (about 8 lines), then scroll
-      const maxHeight = 200;
-      const newHeight = Math.min(textarea.scrollHeight, maxHeight);
-      textarea.style.height = `${newHeight}px`;
-      // Show scrollbar if content exceeds max height
-      textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+      adjustComposerTextareaHeight(textarea, {
+        minHeightPx: COMPOSER_TEXTAREA_HUB_MIN_HEIGHT_PX,
+      });
     }
   };
 
@@ -911,18 +915,10 @@ export function WelcomeView() {
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`composer-shell relative rounded-[14px] border border-border bg-surface px-3.5 pb-2.5 pt-3.5 space-y-3 ${
+      className={`composer-shell composer-shell--hub relative flex min-w-0 flex-col gap-2.5 rounded-[14px] border border-border bg-surface px-3.5 ${
         isDragging ? 'border-accent bg-accent/5 shadow-[0_0_0_3px_var(--color-accent-muted)]' : ''
       }`}
     >
-      <SlashCommandMenu
-        open={isSlashMenuOpen}
-        skills={slashSkills}
-        selectedIndex={slashSelectedIndex}
-        onSelect={handleSelectSlashSkill}
-        onHoverIndex={setSlashSelectedIndex}
-        onClose={closeSlashMenu}
-      />
       {/* Image previews */}
       {pastedImages.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 pb-2 border-b border-border w-full">
@@ -1054,6 +1050,16 @@ export function WelcomeView() {
         </div>
       )}
 
+      <SlashCommandMenu
+        open={isSlashMenuOpen}
+        anchorRef={textareaRef}
+        skills={slashSkills}
+        selectedIndex={slashSelectedIndex}
+        onSelect={handleSelectSlashSkill}
+        onHoverIndex={setSlashSelectedIndex}
+        onClose={closeSlashMenu}
+      />
+
       {/* Text Input - Auto-resizing */}
       <textarea
         ref={textareaRef}
@@ -1089,8 +1095,7 @@ export function WelcomeView() {
             : t('welcome.placeholderSkillHint')
         }
         rows={1}
-        style={{ minHeight: '48px', maxHeight: '200px' }}
-        className="composer-input w-full resize-none bg-transparent border-none outline-none text-text-primary placeholder:text-text-muted text-[15px] leading-normal overflow-hidden"
+        className="composer-input w-full min-w-0 resize-none overflow-hidden border-none bg-transparent px-0 py-1.5 text-[15px] leading-relaxed text-text-primary outline-none placeholder:text-text-muted focus-visible:outline-none"
         onKeyDown={(e) => {
           if (isSlashMenuOpen) {
             if (e.key === 'ArrowDown') {
@@ -1137,7 +1142,7 @@ export function WelcomeView() {
 
       {/* Bottom Actions */}
       <div className="composer-toolbar">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1">
           <div className="relative" ref={actionsMenuRef}>
             <TooltipButton
               type="button"
@@ -1145,7 +1150,7 @@ export function WelcomeView() {
                 setLoopMenuOpen(false);
                 setActionsMenuOpen((open) => !open);
               }}
-              className={`flex h-9 w-9 items-center justify-center rounded-2xl transition-colors ${
+              className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
                 actionsMenuOpen || loopMenuOpen
                   ? 'bg-accent/10 text-accent'
                   : 'text-text-muted hover:bg-surface-hover hover:text-text-primary'
@@ -1155,7 +1160,7 @@ export function WelcomeView() {
               aria-expanded={actionsMenuOpen || loopMenuOpen}
               aria-haspopup="menu"
             >
-              <Plus className="h-5 w-5" />
+              <Plus className="h-4 w-4" />
             </TooltipButton>
             {actionsMenuOpen && (
               <div
@@ -1390,7 +1395,7 @@ export function WelcomeView() {
           )}
         </div>
 
-        <div className="composer-toolbar-end gap-2">
+        <div className="composer-toolbar-end">
           {composerMode !== 'image' && <ThinkingModeToggle />}
           {composerMode !== 'image' && <ModelSelector />}
           <HubBudgetMeter />

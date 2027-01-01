@@ -40,15 +40,15 @@ import { resolveFreeModelForChild } from './free-model-resolve';
 import { resolveAutoModelIfNeeded } from './auto-model-resolve';
 import { reportHubGovernanceUsageFromCompletion } from '../hub/hub-ai-governance';
 import {
+  isRetiredYorkLlmModelId,
   isYorkLlmBaseUrl,
-  isYorkLlmV1ModelId,
   resolveYorkLlmApiKey,
-  YORK_LLM_V1_MODEL_ID,
   shouldSkipHubUsageForYorkLlm,
   YORK_LLM_PROVIDER,
   YORK_LLM_ZERO_COST,
   yorkLlmSelectionPayload,
 } from '../../shared/york-llm-config';
+import { resolveDefaultYorkLlmModelId } from '../config/york-llm-api';
 import { parseSubagentModel } from '../../shared/subagent-config';
 import type { CustomProtocolType, ProviderType } from '../config/config-store';
 import {
@@ -328,8 +328,9 @@ async function resolveChildPiModel(options: {
     }
   }
 
-  if (isYorkLlmBaseUrl(baseUrl) && !isYorkLlmV1ModelId(modelString)) {
-    modelString = YORK_LLM_V1_MODEL_ID;
+  if (isYorkLlmBaseUrl(baseUrl) && isRetiredYorkLlmModelId(modelString)) {
+    const replacement = await resolveDefaultYorkLlmModelId();
+    if (replacement) modelString = replacement;
   }
 
   if (!isProviderAllowedInDivision(provider, options.division)) {

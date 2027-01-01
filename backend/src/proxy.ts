@@ -4,6 +4,12 @@ import type { ClientRequest, IncomingMessage, RequestOptions } from 'node:http';
 import type { Request, Response } from 'express';
 import { getProviderApiKey, type BackendProvider } from './models.js';
 import { logError } from './safe-log.js';
+import {
+  nonStreamingBodyHasModelText,
+  openAiEmptyCompletionJson,
+  openAiEmptyStreamErrorSse,
+  sseBufferHasModelText,
+} from './proxy-sse-model-text.js';
 import { ensureSseKeepalive, noteSseActivity, stopSseKeepalive } from './sse-keepalive.js';
 
 const STRIP_REQUEST_HEADERS = new Set([
@@ -310,8 +316,19 @@ export async function proxyToProvider(
         ensureSseKeepalive(res);
       }
 
+      const enforceYorkLlmContent = target.provider === 'york-llm';
+      let sawModelText = !enforceYorkLlmContent;
+      const nonStreamBodyChunks: Buffer[] = [];
+
       incoming.on('data', (chunk: Buffer) => {
         if (abortRequested || res.writableEnded) return;
+        if (enforceYorkLlmContent) {
+          if (streaming) {
+            if (sseBufferHasModelText(chunk.toString('utf8'))) sawModelText = true;
+          } else {
+            nonStreamBodyChunks.push(chunk);
+          }
+        }
         noteSseActivity(res);
         const ok = res.write(chunk);
         if (!ok) {
@@ -324,6 +341,24 @@ export async function proxyToProvider(
 
       incoming.on('end', () => {
         stopSseKeepalive(res);
+        if (
+          enforceYorkLlmContent &&
+          !abortRequested &&
+          !res.writableEnded &&
+          ((streaming && !sawModelText) ||
+            (!streaming &&
+              !nonStreamingBodyHasModelText(Buffer.concat(nonStreamBodyChunks).toString('utf8'))))
+        ) {
+          if (streaming) {
+            res.write(openAiEmptyStreamErrorSse());
+          } else if (!res.headersSent) {
+            res.status(502);
+            res.setHeader('content-type', 'application/json; charset=utf-8');
+            res.end(openAiEmptyCompletionJson());
+            finish();
+            return;
+          }
+        }
         if (!res.writableEnded) res.end();
         finish();
       });

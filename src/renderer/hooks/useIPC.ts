@@ -1229,6 +1229,31 @@ export function useIPC() {
     [submitSessionPrompt]
   );
 
+  const regenerateLastResponse = useCallback(
+    async (sessionId: string) => {
+      const store = useAppStore.getState();
+      const messages = store.sessionStates[sessionId]?.messages ?? [];
+      let lastUser: Message | undefined;
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        if (messages[i]?.role === 'user') {
+          lastUser = messages[i];
+          break;
+        }
+      }
+      if (!lastUser) return;
+
+      const text = lastUser.content
+        .map((block) => (block.type === 'text' && 'text' in block ? String(block.text) : ''))
+        .join('\n')
+        .trim();
+      const hasRichContent = lastUser.content.some((block) => block.type !== 'text');
+      if (!hasRichContent && !text) return;
+
+      await editLastPrompt(sessionId, hasRichContent ? lastUser.content : text);
+    },
+    [editLastPrompt]
+  );
+
   const sendImageTurn = useCallback(
     async (
       modelId: string,
@@ -1943,6 +1968,7 @@ export function useIPC() {
     createSession,
     continueSession,
     editLastPrompt,
+    regenerateLastResponse,
     sendImageTurn,
     stopSession,
     removeQueuedMessage,

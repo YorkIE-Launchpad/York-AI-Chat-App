@@ -14,4 +14,11 @@ describe('SlashCommandMenu opacity', () => {
     expect(source).not.toMatch(/className="[^"]*bg-background\/\d+/);
     expect(source).not.toContain('backdrop-blur');
   });
+
+  it('anchors to the textarea and prefers opening below', () => {
+    const source = fs.readFileSync(menuPath, 'utf8');
+    expect(source).toContain('anchorRef');
+    expect(source).toContain("placement: 'down'");
+    expect(source).toContain('rect.bottom + GAP');
+  });
 });

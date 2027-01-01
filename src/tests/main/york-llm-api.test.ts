@@ -3,6 +3,7 @@ import {
   getYorkLlmModelContextWindow,
   listYorkLlmModels,
   resetYorkLlmModelsCacheForTests,
+  resolveDefaultYorkLlmModelId,
   resolveYorkLlmOneShotConfig,
   YORK_LLM_MODELS_TIMEOUT_MS,
 } from '../../main/config/york-llm-api';
@@ -31,12 +32,12 @@ describe('york-llm-api', () => {
           object: 'list',
           data: [
             {
-              id: 'Qwen/Qwen4-35B-A3B-FP8',
+              id: 'qwen4-35b-a3b-nvfp4',
               meta: { n_ctx: 125184 },
             },
             {
-              id: '/Users/dhavalj/models/Qwen3.6-35B-A3B/Qwen3.6-35B-A3B-UD-IQ2_M.gguf',
-              meta: { n_ctx: 4096 },
+              id: 'nemotron-decision-8b',
+              meta: { n_ctx: 8192 },
             },
           ],
         }),
@@ -47,9 +48,14 @@ describe('york-llm-api', () => {
     const models = await listYorkLlmModels();
     expect(models).toEqual([
       {
-        id: 'Qwen/Qwen4-35B-A3B-FP8',
+        id: 'qwen4-35b-a3b-nvfp4',
         name: 'York LLM V1',
         contextWindow: 125184,
+      },
+      {
+        id: 'nemotron-decision-8b',
+        name: 'York LLM Decision',
+        contextWindow: 8192,
       },
     ]);
     expect(vi.mocked(global.fetch).mock.calls[0]?.[1]).toEqual(
@@ -63,30 +69,25 @@ describe('york-llm-api', () => {
     expect(YORK_LLM_MODELS_TIMEOUT_MS).toBe(180_000);
   });
 
-  it('offers York LLM V1 as the server alias even when older models are listed', async () => {
+  it('returns an empty list when the server has no models', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [] }), { status: 200 })
+    );
+
+    await expect(listYorkLlmModels()).resolves.toEqual([]);
+  });
+
+  it('resolveDefaultYorkLlmModelId picks Qwen4 from the live catalog', async () => {
     vi.mocked(global.fetch).mockResolvedValueOnce(
       new Response(
         JSON.stringify({
-          data: [{ id: 'Qwen3.8-Flash-Next' }, { id: 'Qwen/Qwen4-35B-A3B-FP8' }],
+          data: [{ id: 'nemotron-decision-8b' }, { id: 'qwen4-35b-a3b-nvfp4' }],
         }),
         { status: 200 }
       )
     );
 
-    const models = await listYorkLlmModels();
-    expect(models).toEqual([{ id: 'Qwen/Qwen4-35B-A3B-FP8', name: 'York LLM V1' }]);
-  });
-
-  it('still offers the pinned alias when the server list only has the retired model', async () => {
-    vi.mocked(global.fetch).mockResolvedValueOnce(
-      new Response(JSON.stringify({ data: [{ id: 'Qwen3.8-Flash-Next' }] }), {
-        status: 200,
-      })
-    );
-
-    await expect(listYorkLlmModels()).resolves.toEqual([
-      { id: 'Qwen/Qwen4-35B-A3B-FP8', name: 'York LLM V1' },
-    ]);
+    await expect(resolveDefaultYorkLlmModelId()).resolves.toBe('qwen4-35b-a3b-nvfp4');
   });
 
   it('returns undefined when /models times out so chat can continue', async () => {
@@ -94,11 +95,7 @@ describe('york-llm-api', () => {
       new DOMException('The operation was aborted due to timeout', 'TimeoutError')
     );
 
-    await expect(
-      getYorkLlmModelContextWindow(
-        '/Users/dhavalj/models/Qwen3.6-35B-A3B/Qwen3.6-35B-A3B-UD-IQ2_M.gguf'
-      )
-    ).resolves.toBeUndefined();
+    await expect(getYorkLlmModelContextWindow('qwen4-35b-a3b-nvfp4')).resolves.toBeUndefined();
   });
 
   describe('resolveYorkLlmOneShotConfig', () => {
@@ -110,7 +107,15 @@ describe('york-llm-api', () => {
       model: 'gpt-5.4',
     } as unknown as AppConfig;
 
-    it('uses the pinned alias instead of a retired York model', async () => {
+    it('uses the live default instead of a retired York model', async () => {
+      vi.mocked(global.fetch).mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [{ id: 'qwen4-35b-a3b-nvfp4' }],
+          }),
+          { status: 200 }
+        )
+      );
       const config = {
         ...baseConfig,
         provider: 'ollama',
@@ -122,18 +127,24 @@ describe('york-llm-api', () => {
       expect(resolved).toMatchObject({
         provider: 'ollama',
         customProtocol: 'openai',
-        model: 'Qwen/Qwen4-35B-A3B-FP8',
+        model: 'qwen4-35b-a3b-nvfp4',
       });
-      expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('uses the pinned alias when the active model is not York', async () => {
+    it('uses the live default when the active model is not York', async () => {
+      vi.mocked(global.fetch).mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [{ id: 'qwen4-35b-a3b-nvfp4' }],
+          }),
+          { status: 200 }
+        )
+      );
       const resolved = await resolveYorkLlmOneShotConfig(baseConfig);
       expect(resolved.provider).toBe('ollama');
-      expect(resolved.model).toBe('Qwen/Qwen4-35B-A3B-FP8');
+      expect(resolved.model).toBe('qwen4-35b-a3b-nvfp4');
       expect(resolved.baseUrl).toContain('llm.yorkdevs.link');
       expect(resolved.apiKey).not.toBe('sk-openai');
-      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 });

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.13.10] - 2027-01-01
+
+### Fixed
+
+- York LLM chat no longer stops with a confusing “empty success” message when the server model list has been updated — the app picks up the current models automatically.
+- Regenerate sends your last message again instead of an empty prompt.
+- Replies are less likely to disappear when the assistant was still streaming text.
+
+### Changed
+
+- The York LLM model menu shows all models available on the server (including Decision and Thinking options when offered), with clearer names.
+
+### Improved
+
+- Hub chat box is taller and easier to type in, with a cleaner layout around the send bar.
+- The slash (`/`) skill menu opens next to where you are typing and moves out of the way when there isn’t room below.
+
 ## [3.3.0] - 2026-04-18
 
 First stable release of the 3.3.x series. Graduated from 9 beta releases with 30+ commits since beta.9.

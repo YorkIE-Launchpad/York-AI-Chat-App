@@ -5,7 +5,9 @@ import {
   DEFAULT_YORK_LLM_MAX_CONCURRENT,
   extractYorkLlmContextWindow,
   formatYorkLlmModelName,
-  isYorkLlmV1ModelId,
+  isRetiredYorkLlmModelId,
+  isYorkLlmPrimaryChatModelId,
+  pickDefaultYorkLlmModelId,
   isYorkLlmBaseUrl,
   isYorkLlmChatCompletionUrl,
   isYorkLlmHost,
@@ -75,15 +77,20 @@ describe('york-llm-config', () => {
     expect(isYorkLlmChatCompletionUrl('http://localhost:11434/v1/chat/completions')).toBe(false);
   });
 
-  it('formats display name as York LLM V1', () => {
-    expect(formatYorkLlmModelName('Qwen/Qwen4-35B-A3B-FP8')).toBe('York LLM V1');
+  it('formats display names from live server ids', () => {
+    expect(formatYorkLlmModelName('qwen4-35b-a3b-nvfp4')).toBe('York LLM V1');
+    expect(formatYorkLlmModelName('nemotron-decision-8b')).toBe('York LLM Decision');
+    expect(formatYorkLlmModelName('qwen-think-7b')).toBe('York LLM Thinking');
   });
 
-  it('recognizes only the server alias Qwen/Qwen4-35B-A3B-FP8 as York LLM V1', () => {
-    expect(isYorkLlmV1ModelId('Qwen/Qwen4-35B-A3B-FP8')).toBe(true);
-    expect(isYorkLlmV1ModelId('qwen/qwen4-35b-a3b-fp8')).toBe(true);
-    expect(isYorkLlmV1ModelId('Qwen3.8-Flash-Next')).toBe(false);
-    expect(isYorkLlmV1ModelId('/models/Qwen4-35B-A3B-Q4_K_M.gguf')).toBe(false);
+  it('picks default Qwen4 from catalog and flags retired ids', () => {
+    expect(pickDefaultYorkLlmModelId(['nemotron-decision-8b', 'qwen4-35b-a3b-nvfp4'])).toBe(
+      'qwen4-35b-a3b-nvfp4'
+    );
+    expect(isRetiredYorkLlmModelId('Qwen/Qwen4-35B-A3B-FP8')).toBe(true);
+    expect(isYorkLlmPrimaryChatModelId('qwen4-35b-a3b-nvfp4')).toBe(true);
+    expect(isYorkLlmPrimaryChatModelId('Qwen3.8-Flash-Next')).toBe(false);
+    expect(isYorkLlmPrimaryChatModelId('nemotron-decision-8b')).toBe(false);
   });
 
   it('extracts context window from model metadata', () => {

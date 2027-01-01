@@ -37,12 +37,12 @@ import {
 } from '../../shared/workspace-division';
 import { reportHubGovernanceUsageFromCompletion } from '../hub/hub-ai-governance';
 import {
+  isRetiredYorkLlmModelId,
   isYorkLlmBaseUrl,
-  isYorkLlmV1ModelId,
   resolveYorkLlmApiKey,
-  YORK_LLM_V1_MODEL_ID,
   YORK_LLM_ZERO_COST,
 } from '../../shared/york-llm-config';
+import { resolveDefaultYorkLlmModelId } from '../config/york-llm-api';
 import { acquireYorkLlmSlot } from '../york-llm/york-llm-gate';
 
 const NETWORK_ERROR_RE =
@@ -248,8 +248,11 @@ export async function runPiAiOneShot(
       apiKey: autoRoute.apiKey || config.apiKey,
     };
   }
-  if (isYorkLlmBaseUrl(effectiveConfig.baseUrl) && !isYorkLlmV1ModelId(effectiveConfig.model)) {
-    effectiveConfig = { ...effectiveConfig, model: YORK_LLM_V1_MODEL_ID };
+  if (isYorkLlmBaseUrl(effectiveConfig.baseUrl) && isRetiredYorkLlmModelId(effectiveConfig.model)) {
+    const replacement = await resolveDefaultYorkLlmModelId();
+    if (replacement) {
+      effectiveConfig = { ...effectiveConfig, model: replacement };
+    }
   }
 
   if (!isProviderAllowedInDivision(effectiveConfig.provider, options?.division)) {
@@ -571,8 +574,11 @@ async function runPiAiStreamInner(
       apiKey: autoRoute.apiKey || config.apiKey,
     };
   }
-  if (isYorkLlmBaseUrl(effectiveConfig.baseUrl) && !isYorkLlmV1ModelId(effectiveConfig.model)) {
-    effectiveConfig = { ...effectiveConfig, model: YORK_LLM_V1_MODEL_ID };
+  if (isYorkLlmBaseUrl(effectiveConfig.baseUrl) && isRetiredYorkLlmModelId(effectiveConfig.model)) {
+    const replacement = await resolveDefaultYorkLlmModelId();
+    if (replacement) {
+      effectiveConfig = { ...effectiveConfig, model: replacement };
+    }
   }
 
   if (!isProviderAllowedInDivision(effectiveConfig.provider, options?.division)) {
