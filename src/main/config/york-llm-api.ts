@@ -1,11 +1,10 @@
 import {
+  compareYorkLlmModelIdsForDisplay,
   extractYorkLlmContextWindow,
   formatYorkLlmModelName,
-  isYorkLlmV1ModelId,
+  pickDefaultYorkLlmModelId,
   resolveYorkLlmApiKey,
   resolveYorkLlmBaseUrl,
-  YORK_LLM_DISPLAY_NAME,
-  YORK_LLM_V1_MODEL_ID,
   yorkLlmSelectionPayload,
 } from '../../shared/york-llm-config';
 import type { ProviderModelInfo } from '../../renderer/types';
@@ -22,14 +21,7 @@ export const YORK_LLM_MODELS_TIMEOUT_MS = 180_000;
 const MODELS_CACHE_TTL_MS = 60_000;
 let modelsCache: { expiresAt: number; models: YorkLlmModelInfo[] } | null = null;
 
-export async function listYorkLlmModels(options?: {
-  forceRefresh?: boolean;
-}): Promise<YorkLlmModelInfo[]> {
-  const now = Date.now();
-  if (!options?.forceRefresh && modelsCache && modelsCache.expiresAt > now) {
-    return modelsCache.models;
-  }
-
+async function fetchYorkLlmModelCatalog(): Promise<YorkLlmModelInfo[]> {
   const baseUrl = resolveYorkLlmBaseUrl();
   const apiKey = resolveYorkLlmApiKey();
   const headers: Record<string, string> = {
@@ -48,23 +40,23 @@ export async function listYorkLlmModels(options?: {
     throw new Error(text || `HTTP ${response.status}`);
   }
   const data = text ? JSON.parse(text) : {};
-  const rows = Array.isArray(data?.data) ? data.data : [];
   const models: YorkLlmModelInfo[] = [];
   const seenIds = new Set<string>();
-  for (const item of rows) {
-    if (!item || typeof item !== 'object') continue;
-    const row = item as Record<string, unknown>;
-    const id = typeof row.id === 'string' ? row.id.trim() : '';
-    if (!id || seenIds.has(id)) continue;
-    seenIds.add(id);
-    models.push({
-      id,
-      name: formatYorkLlmModelName(id),
-      contextWindow: extractYorkLlmContextWindow(row),
-    });
-  }
-  if (models.length === 0) {
-    // Fallback to shared OpenAI-compatible parser if response shape differs slightly.
+
+  if (Array.isArray(data?.data)) {
+    for (const item of data.data) {
+      if (!item || typeof item !== 'object') continue;
+      const row = item as Record<string, unknown>;
+      const id = typeof row.id === 'string' ? row.id.trim() : '';
+      if (!id || seenIds.has(id)) continue;
+      seenIds.add(id);
+      models.push({
+        id,
+        name: formatYorkLlmModelName(id),
+        contextWindow: extractYorkLlmContextWindow(row),
+      });
+    }
+  } else {
     const index = await fetchOllamaModelIndex({ baseUrl, apiKey });
     for (const model of index.models) {
       if (seenIds.has(model.id)) continue;
@@ -75,21 +67,37 @@ export async function listYorkLlmModels(options?: {
       });
     }
   }
+  models.sort((a, b) => compareYorkLlmModelIdsForDisplay(a.id, b.id));
+  return models;
+}
 
-  const pinned = models.find((model) => isYorkLlmV1ModelId(model.id));
-  const offered: YorkLlmModelInfo[] = [
-    {
-      id: YORK_LLM_V1_MODEL_ID,
-      name: YORK_LLM_DISPLAY_NAME,
-      ...(pinned?.contextWindow ? { contextWindow: pinned.contextWindow } : {}),
-    },
-  ];
+export async function listYorkLlmModels(options?: {
+  forceRefresh?: boolean;
+}): Promise<YorkLlmModelInfo[]> {
+  const now = Date.now();
+  if (!options?.forceRefresh && modelsCache && modelsCache.expiresAt > now) {
+    return modelsCache.models;
+  }
 
+  const models = await fetchYorkLlmModelCatalog();
   modelsCache = {
     expiresAt: now + MODELS_CACHE_TTL_MS,
-    models: offered,
+    models,
   };
-  return offered;
+  return models;
+}
+
+/** Primary Qwen4 id for bootstrap, auto-route, and legacy migration. */
+export async function resolveDefaultYorkLlmModelId(options?: {
+  forceRefresh?: boolean;
+}): Promise<string> {
+  try {
+    const models = await listYorkLlmModels(options);
+    return pickDefaultYorkLlmModelId(models.map((model) => model.id));
+  } catch (error) {
+    logWarn('[YorkLlm] Default model lookup failed:', error);
+    return '';
+  }
 }
 
 export async function getYorkLlmModelContextWindow(modelId: string): Promise<number | undefined> {
@@ -97,7 +105,6 @@ export async function getYorkLlmModelContextWindow(modelId: string): Promise<num
     const models = await listYorkLlmModels();
     return models.find((model) => model.id === modelId)?.contextWindow;
   } catch (error) {
-    // Never fail a chat turn because /models was slow or unreachable.
     logWarn('[YorkLlm] Context window lookup failed:', error);
     return undefined;
   }
@@ -108,7 +115,9 @@ export async function getYorkLlmModelContextWindow(modelId: string): Promise<num
  * regardless of the user's selected chat model.
  */
 export async function resolveYorkLlmOneShotConfig(config: AppConfig): Promise<AppConfig> {
-  return { ...config, ...yorkLlmSelectionPayload(YORK_LLM_V1_MODEL_ID) };
+  const modelId = (await resolveDefaultYorkLlmModelId()) || config.model?.trim() || '';
+  if (!modelId) return config;
+  return { ...config, ...yorkLlmSelectionPayload(modelId) };
 }
 
 export function resetYorkLlmModelsCacheForTests(): void {

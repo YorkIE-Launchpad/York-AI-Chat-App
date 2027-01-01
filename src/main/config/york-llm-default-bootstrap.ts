@@ -3,16 +3,16 @@
  * → York LLM. Does not force-migrate intentional Auto / Claude / GPT / Gemini picks.
  */
 import {
+  isRetiredYorkLlmModelId,
   isYorkLlmBaseUrl,
-  isYorkLlmV1ModelId,
   needsConcreteYorkLlmModel,
   shouldMigrateToYorkLlmDefault,
   YORK_LLM_PROVIDER,
-  YORK_LLM_V1_MODEL_ID,
   yorkLlmSelectionPayload,
 } from '../../shared/york-llm-config';
 import { log } from '../utils/logger';
 import { configStore } from './config-store';
+import { listYorkLlmModels, resolveDefaultYorkLlmModelId } from './york-llm-api';
 
 let bootstrapStarted = false;
 
@@ -25,28 +25,47 @@ export async function bootstrapYorkLlmDefault(): Promise<void> {
     return;
   }
 
+  const modelId = await resolveDefaultYorkLlmModelId();
+  if (!modelId) return;
+
   configStore.update({
-    ...yorkLlmSelectionPayload(YORK_LLM_V1_MODEL_ID),
+    ...yorkLlmSelectionPayload(modelId),
     isConfigured: true,
   });
-  log(`[Config] Migrated default model to York LLM: ${YORK_LLM_V1_MODEL_ID}`);
+  log(`[Config] Migrated default model to York LLM: ${modelId}`);
 }
 
 /**
- * Fill an empty York LLM selection, or retarget an older York host model,
- * to the pinned Qwen4 file. Returns true when config was updated.
+ * Fill an empty York LLM selection, or retarget a retired / unknown id on the York host.
+ * Returns true when config was updated.
  */
 export async function ensureConcreteYorkLlmModel(): Promise<boolean> {
   const current = configStore.getAll();
   const model = current.model?.trim() ?? '';
   const onYorkHost = current.provider === YORK_LLM_PROVIDER && isYorkLlmBaseUrl(current.baseUrl);
-  const needsPin = onYorkHost && Boolean(model) && !isYorkLlmV1ModelId(model);
-  if (!needsConcreteYorkLlmModel(current) && !needsPin) return false;
+
+  let needsRemap =
+    needsConcreteYorkLlmModel(current) || (onYorkHost && isRetiredYorkLlmModelId(model));
+  if (onYorkHost && model && !needsRemap) {
+    try {
+      const catalog = await listYorkLlmModels();
+      const known = new Set(catalog.map((row) => row.id));
+      if (catalog.length > 0 && !known.has(model)) {
+        needsRemap = true;
+      }
+    } catch {
+      // Keep stored model when the catalog is unreachable.
+    }
+  }
+  if (!needsRemap) return false;
+
+  const modelId = await resolveDefaultYorkLlmModelId({ forceRefresh: true });
+  if (!modelId) return false;
 
   configStore.update({
-    ...yorkLlmSelectionPayload(YORK_LLM_V1_MODEL_ID),
+    ...yorkLlmSelectionPayload(modelId),
     isConfigured: true,
   });
-  log(`[Config] Selected York LLM V1 model ${YORK_LLM_V1_MODEL_ID}`);
+  log(`[Config] Selected York LLM model ${modelId}`);
   return true;
 }

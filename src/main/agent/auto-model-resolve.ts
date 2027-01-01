@@ -24,14 +24,9 @@ import {
   filterModelsForDivision,
   type SessionDivisionFields,
 } from '../../shared/workspace-division';
-import {
-  isYorkLlmV1ModelId,
-  YORK_LLM_PROVIDER,
-  YORK_LLM_V1_MODEL_ID,
-  yorkLlmSelectionPayload,
-} from '../../shared/york-llm-config';
+import { YORK_LLM_PROVIDER, yorkLlmSelectionPayload } from '../../shared/york-llm-config';
 import { fetchBackendModels } from '../config/backend-client';
-import { listYorkLlmModels } from '../config/york-llm-api';
+import { listYorkLlmModels, resolveDefaultYorkLlmModelId } from '../config/york-llm-api';
 import { log } from '../utils/logger';
 
 export interface AutoResolveInput {
@@ -88,11 +83,12 @@ async function resolveYorkLlmRoute(
   yorkLlmModelId?: string | null,
   reasonSuffix = 'york-llm'
 ): Promise<AutoResolveResult | null> {
-  let modelId = isYorkLlmV1ModelId(yorkLlmModelId) ? YORK_LLM_V1_MODEL_ID : '';
+  let modelId =
+    typeof yorkLlmModelId === 'string' && yorkLlmModelId.trim() ? yorkLlmModelId.trim() : '';
   if (!modelId) {
     try {
       await listYorkLlmModels();
-      modelId = YORK_LLM_V1_MODEL_ID;
+      modelId = await resolveDefaultYorkLlmModelId();
     } catch {
       return null;
     }

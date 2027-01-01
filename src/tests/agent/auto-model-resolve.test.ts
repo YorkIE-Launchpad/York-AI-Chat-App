@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const listYorkLlmModels = vi.fn();
+const resolveDefaultYorkLlmModelId = vi.fn();
 const fetchBackendModels = vi.fn();
 const getAll = vi.fn();
 
 vi.mock('../../main/config/york-llm-api', () => ({
   listYorkLlmModels: (...args: unknown[]) => listYorkLlmModels(...args),
+  resolveDefaultYorkLlmModelId: (...args: unknown[]) => resolveDefaultYorkLlmModelId(...args),
 }));
 
 vi.mock('../../main/config/backend-client', () => ({
@@ -47,13 +49,15 @@ import { YORK_LLM_PROVIDER, DEFAULT_YORK_LLM_BASE_URL } from '../../shared/york-
 describe('resolveAutoModelIfNeeded York fast tier', () => {
   beforeEach(() => {
     listYorkLlmModels.mockReset();
+    resolveDefaultYorkLlmModelId.mockReset();
+    resolveDefaultYorkLlmModelId.mockResolvedValue('qwen4-35b-a3b-nvfp4');
     fetchBackendModels.mockReset();
     getAll.mockReset();
     getAll.mockReturnValue({});
   });
 
   it('prefers York LLM for low-complexity Auto prompts when available', async () => {
-    listYorkLlmModels.mockResolvedValue([{ id: 'Qwen/Qwen4-35B-A3B-FP8', name: 'York LLM V1' }]);
+    listYorkLlmModels.mockResolvedValue([{ id: 'qwen4-35b-a3b-nvfp4', name: 'York LLM V1' }]);
 
     const result = await resolveAutoModelIfNeeded({
       model: 'auto',
@@ -63,7 +67,7 @@ describe('resolveAutoModelIfNeeded York fast tier', () => {
 
     expect(result.usedAuto).toBe(true);
     expect(result.provider).toBe(YORK_LLM_PROVIDER);
-    expect(result.modelId).toBe('Qwen/Qwen4-35B-A3B-FP8');
+    expect(result.modelId).toBe('qwen4-35b-a3b-nvfp4');
     expect(result.customProtocol).toBe('openai');
     expect(result.baseUrl).toBe(DEFAULT_YORK_LLM_BASE_URL);
     expect(result.pick?.tier).toBe('fast');
@@ -77,11 +81,11 @@ describe('resolveAutoModelIfNeeded York fast tier', () => {
       model: 'auto',
       preference: 'eco',
       promptText: 'hi',
-      yorkLlmModelId: 'Qwen/Qwen4-35B-A3B-FP8',
+      yorkLlmModelId: 'qwen4-35b-a3b-nvfp4',
     });
 
     expect(result.provider).toBe(YORK_LLM_PROVIDER);
-    expect(result.modelId).toBe('Qwen/Qwen4-35B-A3B-FP8');
+    expect(result.modelId).toBe('qwen4-35b-a3b-nvfp4');
     expect(listYorkLlmModels).not.toHaveBeenCalled();
   });
 
@@ -122,7 +126,7 @@ describe('resolveAutoModelIfNeeded York fast tier', () => {
   });
 
   it('routes hard prompts to York LLM when it is the only available model', async () => {
-    listYorkLlmModels.mockResolvedValue([{ id: 'Qwen/Qwen4-35B-A3B-FP8', name: 'York LLM V1' }]);
+    listYorkLlmModels.mockResolvedValue([{ id: 'qwen4-35b-a3b-nvfp4', name: 'York LLM V1' }]);
     const result = await resolveAutoModelIfNeeded({
       model: 'auto',
       preference: 'max',
@@ -134,7 +138,7 @@ describe('resolveAutoModelIfNeeded York fast tier', () => {
     });
 
     expect(result.provider).toBe(YORK_LLM_PROVIDER);
-    expect(result.modelId).toBe('Qwen/Qwen4-35B-A3B-FP8');
+    expect(result.modelId).toBe('qwen4-35b-a3b-nvfp4');
     expect(result.pick?.reason).toContain('york-llm-only');
   });
 
